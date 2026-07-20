@@ -1,0 +1,24 @@
+# Node
+node_modules/
+frontend/dist/
+frontend/.env
+
+# Python
+backend/venv/
+backend/__pycache__/
+backend/.env
+*.pyc
+
+# ML
+ml/*.pt
+ml/*.pth
+ml/checkpoints/
+ml/datasets/
+ml/__pycache__/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
