@@ -1,0 +1,31 @@
+# Baseline: SegFormer MiT-B2 encoder + UNet++-style decoder on CoralscapesV2 (6 classes).
+# Copy this file for each experiment / ablation and change `name` + the fields you vary.
+name: baseline_mitb2_unetpp
+seed: 42
+
+data:
+  root: ml/data/coralscapes_v2_6c   # output of scripts/prepare_coralscapes.py
+  crop: 512                         # random crop size for training
+  color_correction: false           # ablation: true = gray-world + CLAHE (FR5.7)
+  use_class_weights: true           # from stats.json (median-frequency balancing)
+
+model:
+  arch: mit_unetplusplus            # unet | segformer | unetplusplus for ablations
+  encoder: mit_b2
+  encoder_weights: imagenet
+  decoder_channels: [64, 128, 256, 256]
+
+train:
+  epochs: 60
+  batch_size: 8
+  num_workers: 2
+  lr: 0.0003                        # decoder/head learning rate
+  encoder_lr: 0.00006               # pretrained encoder learns slower
+  weight_decay: 0.01
+  dice_weight: 0.5
+  amp: true                         # mixed precision on GPU
+  eval_every: 2                     # epochs
+
+output:
+  dir: ml/checkpoints               # on Colab point this at Google Drive so runs survive resets
+  wandb_project: reefpulse          # set to null to disable Weights & Biases

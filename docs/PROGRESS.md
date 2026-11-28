@@ -3,14 +3,15 @@
 _Last updated: 2026-11-28_
 
 ## Current status
-- **Phase:** 0 – Environment setup → **✅ complete** (all services healthy)
-- **Next:** Phase 1 (two parallel tracks: 1a dataset/model, 1b DB schema + auth)
+- **Phase:** 1a – Dataset + baseline model → **code done & tested locally; first real Colab training run pending**
+- **Next:** Eman runs `ml/notebooks/01_train_baseline.ipynb` on Colab (CoralscapesV2) and reports test metrics.
+  Phase 1b (DB schema + auth) not started.
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
 |---|---|---|---|---|
 | 0 | Environment setup | – | both | ✅ done |
-| 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ⏳ not started |
+| 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | 🟡 code ready, Colab training pending |
 | 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ⏳ not started |
 | 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ⏳ |
 | 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ⏳ |
@@ -28,13 +29,34 @@ _Last updated: 2026-11-28_
 - MinIO image: `pgsty/minio` (official images discontinued) – approved by team, running. Bucket: `reefpulse`.
 - WeasyPrint only runs in Docker (needs GTK on Windows).
 - PyTorch in worker image is CPU-only.
+- **6-class mapping** (in `ml/scripts/make_mappings.py`): all "alive" corals + millepora + turbinaria → live;
+  all "bleached" → bleached; all "dead" → dead; algae-covered substrate/coral → algae; sand, rubble,
+  hard substrate → substrate; everything else (fish, animals, sponge, seagrass, gear, trash, water,
+  background, dark) → others. Unlabelled (id 0) → 255 = ignored.
+- Class colours fixed in `ml/src/reefpulse_ml/classes.py` (UI-4) – frontend/reports must reuse them.
+- Official Coralscapes splits kept (split by dive site → no leakage). Images stored at 512×1024.
+- **smp `UnetPlusPlus` rejects `mit_b2` (verified, smp 0.6.0)** → custom 4-level UNet++ decoder in
+  `ml/src/reefpulse_ml/model.py` (28.1M params total). Ablation variants: `unet`, `segformer`, `unetplusplus`.
+- Loss: weighted CE (median-frequency class weights from `stats.json`) + 0.5 × Dice.
+- Training: AdamW (encoder lr 6e-5, decoder 3e-4), poly schedule, AMP, 512 crops, 60 epochs;
+  checkpoints every epoch to Google Drive, auto-resume.
+- ML package `reefpulse_ml` is pip-installable (`pip install -e ml`) so the backend worker can reuse
+  preprocessing + model code.
 
 ## Open issues / to verify
 - [x] Start MinIO and create bucket – `/api/health` reports database, redis, storage all ok.
 - [ ] Build worker image once (`docker compose --profile app up -d --build worker`) – not yet built (large torch download).
-- [ ] Verify in Colab whether smp `UnetPlusPlus` accepts `mit_b2`; if not, write a custom UNet++-style decoder.
+- [x] smp `UnetPlusPlus` + `mit_b2` → not supported; custom decoder written and tested.
+- [x] Dataset decided: **CoralscapesV2** (`josauder/coralscapesV2`, 2433 imgs, 95 cls). Verified V2
+      masks are single-channel ids, all mapped. V1 still available via `--version v1`.
+- [ ] **Update SRS/Scope wording**: "Coralscapes" → "CoralscapesV2" (CON-9, PER-10, Module 2/3), cite V2.
+- [ ] First full Colab run of `01_train_baseline.ipynb`; record test mIoU/Dice/PixelAcc here (PER-10 targets 0.60/0.70/0.85).
+- [ ] Bleached coral is rare (~1% of pixels in sample → class weight ≈16). Watch its IoU; options if
+      low: focal loss, oversampling images containing bleaching, higher-res crops.
+- [ ] ~25–30% of Coralscapes pixels are unlabelled (ignored in training) – expected, mention in report.
+- [ ] Decide whether ARHS coverage % should exclude "others" (water/fish/background) from the denominator (Phase 3, Fizzah).
 - [ ] Docs inconsistencies: Scope work-division module numbers ≠ module list; React 18 vs 19; CON-18 says ≥12 expert raters vs PER-13 says ≥2.
-- [ ] `git push` of Phase 0 commit (CI will run for the first time).
+- [x] Pushed to GitHub. Check the first CI run on the repo's Actions tab.
 
 ## Local services (dev)
 | Service | Where | Login |
@@ -59,3 +81,12 @@ Passwords live only in the gitignored `.env` files – never copy them here.
 - Added `CLAUDE.md` + this tracker.
 - MinIO (`pgsty/minio`) started, bucket `reefpulse` created; health check fully green. **Phase 0 complete.**
 - Tip: in the `!` prompt use forward slashes (`backend/venv/Scripts/python`) – it runs bash, which eats backslashes.
+- Commit `06d2aa5` (CLAUDE.md + tracker). Deleted an accidentally published claude.ai copy of this file.
+- **Phase 1a code:** ML venv (`ml/venv`, CPU torch 2.15, smp 0.6.0, timm 1.0.31, albumentations 2.0.8);
+  `reefpulse_ml` package (classes, mappings V1/V2, preprocessing, dataset, model, losses, metrics);
+  scripts `make_mappings.py`, `prepare_coralscapes.py`, `train.py`, `evaluate.py`; config
+  `configs/baseline_mitb2_unetpp.yaml`; Colab notebook `notebooks/01_train_baseline.ipynb`; 9 unit tests; ML CI job.
+- Verified: tests + ruff pass; prepared a 12-image real sample (`ml/data/coralscapes_v1_6c_sample`,
+  gitignored) and visually checked mask mapping; CPU smoke training, resume and evaluation work.
+- Team chose **CoralscapesV2**: defaults switched (prepare script, config, notebook); V2 sample verified.
+- Committed Phase 1a and pushed to GitHub (origin `FizzahFarooq/ReefPulse`).

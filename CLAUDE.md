@@ -18,7 +18,7 @@ segmentation (6 classes: live coral, bleached coral, dead coral, algae, substrat
 ARHS score 0–100 (3-weight formula; Healthy ≥70 / Moderate / Critical). Image pair T1/T2 →
 align T2 to T1 → segment both → change map + change rate → ARHS (4-weight formula). Plus
 rule-based suggestions (Module 9), trends per location, PDF reports with share links.
-Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on Coralscapes (Colab).
+Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **CoralscapesV2** (Colab; team decision, SRS still says Coralscapes - update it).
 
 ## Team
 - Eman: dataset, segmentation, change detection, frontend dashboard.
@@ -38,6 +38,10 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on Coralscapes (
 - Backend: `cd backend && venv/Scripts/flask --app wsgi run --debug` → http://localhost:5000/api/health
 - Backend checks: `venv/Scripts/ruff check . && venv/Scripts/ruff format --check . && venv/Scripts/pytest`
 - Frontend: `cd frontend && npm run dev | npm run lint | npm test | npm run build`
+- ML (from repo root, venv `ml/venv`, CPU): `ml/venv/Scripts/python -m pytest ml`;
+  `cd ml && venv/Scripts/ruff check .`; data sample: `ml/venv/Scripts/python ml/scripts/prepare_coralscapes.py --splits train validation --limit 12 --out ml/data/coralscapes_v2_6c_sample`;
+  smoke train: `ml/venv/Scripts/python ml/scripts/train.py --config ml/configs/baseline_mitb2_unetpp.yaml --data-root ml/data/coralscapes_v2_6c_sample --smoke`
+- Real training happens on Colab via `ml/notebooks/01_train_baseline.ipynb`.
 
 ## Environment gotchas
 - Windows machine, no NVIDIA GPU → local inference is CPU; training on Colab.
