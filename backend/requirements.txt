@@ -1,10 +1,41 @@
-blinker==1.9.0
-click==8.4.2
-colorama==0.4.6
+# ReefPulse backend (Flask API + shared code used by the RQ worker)
+# Versions are pinned after install; bump deliberately.
+
+# --- Web framework ---
 Flask==3.1.3
 flask-cors==6.0.5
-itsdangerous==2.2.0
-Jinja2==3.1.6
-MarkupSafe==3.0.3
-python-dotenv==1.2.2
-Werkzeug==3.1.8
+python-dotenv==1.2.4
+gunicorn==27.0.1
+
+# --- Database (PostgreSQL 16) ---
+Flask-SQLAlchemy==3.1.1
+Flask-Migrate==4.1.0
+psycopg[binary]==3.3.9
+
+# --- Auth & security (SEC-3, SEC-5, SEC-6) ---
+Flask-Login==0.6.3
+Flask-Session==0.8.0
+argon2-cffi==25.1.0
+Flask-Limiter==4.1.1
+Flask-Mail==0.10.0
+
+# --- Validation ---
+marshmallow==4.4.0
+
+# --- Queue & cache (RQ on Redis) ---
+redis==8.2.0
+rq==3.0.0
+
+# --- Object storage (MinIO) ---
+minio==7.2.20
+
+# --- Image handling (FR5.4, FR5.7) ---
+Pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+
+# --- Reports (FR10) ---
+# NOTE: WeasyPrint needs GTK/Pango system libs. It installs on Windows but only
+# works inside the Docker image (which installs those libs).
+matplotlib==3.11.2
+weasyprint==70.0

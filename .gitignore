@@ -1,20 +1,37 @@
+# Secrets / local config (commit only the .env.example files)
+.env
+**/.env
+!**/.env.example
+
 # Node
 node_modules/
 frontend/dist/
-frontend/.env
 
 # Python
-backend/venv/
-backend/__pycache__/
-backend/.env
+**/venv/
+**/.venv/
+__pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# ML
-ml/*.pt
-ml/*.pth
-ml/checkpoints/
+# ML: data, checkpoints and experiment logs stay out of git
+ml/data/
 ml/datasets/
-ml/__pycache__/
+ml/checkpoints/
+ml/outputs/
+ml/wandb/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+.ipynb_checkpoints/
+
+# Office lock files (created while a document is open in Word)
+~$*
 
 # OS junk
 .DS_Store
@@ -22,3 +39,4 @@ Thumbs.db
 
 # IDE
 .vscode/
+.idea/

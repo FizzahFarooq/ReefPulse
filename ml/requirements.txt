@@ -1,0 +1,21 @@
+# ML research environment: training / evaluation on Google Colab Pro (GPU).
+# On Colab, torch/torchvision are preinstalled: run `pip install -r ml/requirements.txt`
+# and it will keep Colab's CUDA build.
+torch
+torchvision
+segmentation-models-pytorch
+timm
+albumentations
+opencv-python-headless
+Pillow
+numpy
+pandas
+scikit-learn
+scipy
+matplotlib
+huggingface_hub
+datasets
+wandb
+tqdm
+pyyaml
+jupyter

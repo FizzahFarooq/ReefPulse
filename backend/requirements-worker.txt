@@ -1,0 +1,10 @@
+# RQ worker = backend code + ML inference stack.
+# Installed only in the worker Docker image (CPU-only PyTorch, see Dockerfile.worker).
+-r requirements.txt
+torch
+torchvision
+segmentation-models-pytorch
+timm
+albumentations
+pandas
+scikit-learn
