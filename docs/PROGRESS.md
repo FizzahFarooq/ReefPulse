@@ -3,8 +3,8 @@
 _Last updated: 2026-12-01_
 
 ## Current status
-- **Phase 1b** done, committed `b7c5a71` (not pushed yet).
-- **Phase 2** (upload → MinIO → RQ → stub segmentation → status/results) → **done & tested, not committed**.
+- **Phase 1b** done, committed + pushed (`b7c5a71`).
+- **Phase 2** (upload → MinIO → RQ → stub segmentation → status/results) → done, committed `658bd53` (not pushed).
 - **Phase 1a** code done; **training ON HOLD** – team uses *free* Colab, which rarely gives a GPU
   (SRS CON-10 assumes Colab Pro). Options: Kaggle (free 30 GPU h/week), Colab Pro, university GPU.
 - **Phase 1b** verified by the team in the browser.
@@ -16,7 +16,7 @@ _Last updated: 2026-12-01_
 | 0 | Environment setup | – | both | ✅ done |
 | 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ⏸ code ready, training on hold (no GPU) |
 | 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done |
-| 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ✅ done (uncommitted) |
+| 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ✅ done |
 | 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ⏳ |
 | 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | ⏳ |
 | 5 | Suggestion engine (YAML rules), trends M9, PDF reports + share links M10 | M9, M7 | both | ⏳ |
@@ -64,7 +64,7 @@ _Last updated: 2026-12-01_
   preprocessing + model code.
 
 ## Open issues / to verify
-- [ ] Push `b7c5a71` (1b) + commit/push Phase 2. Colab notebook fixes stay uncommitted until a clean GPU run.
+- [ ] Push `658bd53` (Phase 2) + `f69e7d1` (Colab notebook fixes, not yet verified on a GPU run).
 - [ ] Colab: "no backend with GPU available" – check compute units / try other GPU types; fallback =
       Kaggle notebook (free T4/P100, 30 h/week) – not built yet.
 - [ ] SEC-8: if MinIO is down during account deletion, files are only logged as failed → add a
@@ -153,3 +153,4 @@ Passwords live only in the gitignored `.env` files – never copy them here.
   checks, location picker with previous locations, date/depth, upload progress, recent uploads cards);
   `/analyses/:id` status page (Queued→Processing→Completed stepper, polling 2 s, Failed + "Try again",
   first results view: overlay toggle + coverage bars). 15 vitest tests; lint + build ok.
+- Pushed 1b. Committed Phase 2 (`658bd53`) and the Colab notebook fixes (`f69e7d1`) – both local only.
