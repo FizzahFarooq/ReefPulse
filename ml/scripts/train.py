@@ -9,6 +9,8 @@ Re-running the same command resumes from last.pt (Colab sessions get disconnecte
 
 import argparse
 import json
+import netrc
+import os
 import random
 import sys
 import time
@@ -37,6 +39,22 @@ def parse_args():
     p.add_argument("--epochs", type=int, help="override train.epochs")
     p.add_argument("--smoke", action="store_true", help="tiny CPU run to test the pipeline")
     return p.parse_args()
+
+
+def wandb_available() -> bool:
+    """True only if W&B can log in without asking a question.
+
+    The script runs as a subprocess (`!python ...` in Colab) where nobody can answer W&B's
+    interactive login prompt, so it would hang forever. Without a key we skip W&B instead.
+    """
+    if os.environ.get("WANDB_MODE") == "disabled":
+        return False
+    if os.environ.get("WANDB_API_KEY"):
+        return True
+    try:
+        return netrc.netrc().authenticators("api.wandb.ai") is not None  # set by `wandb login`
+    except (FileNotFoundError, netrc.NetrcParseError):
+        return False
 
 
 def seed_everything(seed):
@@ -133,11 +151,13 @@ def main():
         print(f"resumed from epoch {ck['epoch']} (best mIoU {best_miou:.4f})")
 
     wandb = None
-    if o.get("wandb_project"):
+    if o.get("wandb_project") and wandb_available():
         import wandb  # noqa: PLC0415 - optional dependency
 
         wandb.init(project=o["wandb_project"], name=cfg["name"], config=cfg, resume="allow",
                    id=cfg["name"])  # fmt: skip
+    elif o.get("wandb_project"):
+        print("W&B disabled: no API key found (set WANDB_API_KEY to enable). Logging to console.")
 
     for epoch in range(start_epoch, t["epochs"]):
         model.train()
