@@ -39,6 +39,8 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **Coralscapes
 - DB migrations (Flask-Migrate/Alembic, `backend/migrations/`): after changing `app/models.py` run
   `venv/Scripts/flask --app wsgi db migrate -m "..."`, review the file, then `... db upgrade`.
 - Backend checks: `venv/Scripts/ruff check . && venv/Scripts/ruff format --check . && venv/Scripts/pytest`
+- Worker (Windows dev): `cd backend && venv/Scripts/python scripts/dev_worker.py` (SimpleWorker +
+  timer timeout; uploads stay Queued without it). Backend venv needs `pip install --no-deps -e ../ml`.
 - Frontend: `cd frontend && npm run dev | npm run lint | npm test | npm run build`
 - ML (from repo root, venv `ml/venv`, CPU): `ml/venv/Scripts/python -m pytest ml`;
   `cd ml && venv/Scripts/ruff check .`; data sample: `ml/venv/Scripts/python ml/scripts/prepare_coralscapes.py --splits train validation --limit 12 --out ml/data/coralscapes_v2_6c_sample`;
@@ -47,6 +49,11 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **Coralscapes
 
 ## Backend layout
 - `app/models.py` – whole schema; `app/auth/` – Module 1 (routes, schemas, security); `app/storage.py` – MinIO.
+- `app/analyses/` – uploads + validation + job/image endpoints; `app/jobs.py` – RQ queue + stale-job
+  expiry; `app/pipeline/` – worker job (`run.py`) and segmenters (`segmenter.py`, `SEGMENTER=stub` for now).
+- MinIO keys: `users/<uid>/analyses/<analysis id>/<single|t1|t2>/{original.*,thumbnail.jpg,preprocessed.jpg,mask.png,overlay.jpg}`.
+- Docker build context is the repo root (images also copy `ml/`); see root `.dockerignore`.
+- Frontend: dark theme (slate-950 + teal accent, UI-1); class colours always come from the API (`/api/classes`, coverage).
 - API errors: `{message, errors: {field: [msg]}}` (400) – frontend `applyFieldErrors` shows them beside fields.
 - Tests: sqlite in-memory + cachelib sessions + memory rate limits; `tests/conftest.py` has `register`/`login` helpers.
 

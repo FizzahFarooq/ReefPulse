@@ -8,9 +8,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+# Shared ML package (class colours, preprocessing, model code) - build context is the repo root
+COPY ml/pyproject.toml /ml/pyproject.toml
+COPY ml/src /ml/src
+RUN pip install --no-cache-dir --no-deps /ml
+
+COPY backend/ .
 EXPOSE 5000
 CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:5000", "wsgi:app"]

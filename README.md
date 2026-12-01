@@ -26,6 +26,8 @@ docker compose up -d
 cd backend
 py -V:3.12 -m venv venv
 venv/Scripts/python -m pip install -r requirements-dev.txt
+venv/Scripts/python -m pip install --no-deps -e ../ml   # shared class colours + preprocessing
+venv/Scripts/flask --app wsgi db upgrade              # creates the database tables
 venv/Scripts/python scripts/init_storage.py     # creates the MinIO bucket
 
 # 4. Frontend
@@ -41,9 +43,11 @@ npm install
 | (once, and after pulling new migrations) | `cd backend && venv/Scripts/flask --app wsgi db upgrade` | — |
 | 2 | `cd backend && venv/Scripts/flask --app wsgi run --debug` | http://localhost:5000/api/health |
 | 3 | `cd frontend && npm run dev` | http://localhost:5173 |
+| 4 | `cd backend && venv/Scripts/python scripts/dev_worker.py` | runs the analysis jobs |
 
-Worker (runs analysis jobs; needs Docker because RQ does not run natively on Windows):
-`docker compose --profile app up -d --build worker`
+Terminal 4 is a Windows-friendly worker for development. In Docker/production the worker is
+`docker compose --profile app up -d --build worker` (large image: it includes PyTorch).
+Without a running worker, uploads stay "Queued".
 
 | Service | URL |
 |---|---|

@@ -10,8 +10,13 @@ WORKDIR /app
 # CPU-only PyTorch: no GPU on the deployment machine; keeps the image much smaller.
 RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-COPY requirements.txt requirements-worker.txt ./
+COPY backend/requirements.txt backend/requirements-worker.txt ./
 RUN pip install --no-cache-dir -r requirements-worker.txt
 
-COPY . .
+# Shared ML package (class colours, preprocessing, model code) - build context is the repo root
+COPY ml/pyproject.toml /ml/pyproject.toml
+COPY ml/src /ml/src
+RUN pip install --no-cache-dir --no-deps /ml
+
+COPY backend/ .
 CMD ["rq", "worker", "--url", "redis://redis:6379/0", "analysis"]

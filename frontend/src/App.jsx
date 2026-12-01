@@ -3,7 +3,9 @@ import { GuestOnly, RequireAuth } from './auth/RouteGuards'
 import AppLayout from './layouts/AppLayout'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import LoginPage from './pages/LoginPage'
-import { AnalysisPage, DashboardPage } from './pages/Placeholders'
+import AnalysisResultPage from './pages/AnalysisResultPage'
+import DashboardPage from './pages/DashboardPage'
+import { TrendsPage } from './pages/Placeholders'
 import ProfilePage from './pages/ProfilePage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
@@ -21,7 +23,8 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/analysis" element={<AnalysisPage />} />
+          <Route path="/analysis" element={<TrendsPage />} />
+          <Route path="/analyses/:id" element={<AnalysisResultPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>

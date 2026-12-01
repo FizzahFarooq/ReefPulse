@@ -60,7 +60,7 @@ export default function ResetPasswordPage() {
 
   const invalid = !token || check.isError || linkError
   const footer = (
-    <Link to="/login" className="font-medium text-teal-700 hover:underline">
+    <Link to="/login" className="font-medium text-teal-300 hover:underline">
       Back to Log In
     </Link>
   )
@@ -76,7 +76,7 @@ export default function ResetPasswordPage() {
           <Alert>{message}</Alert>
           <Link
             to="/forgot-password"
-            className="block w-full rounded-lg bg-teal-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-teal-700"
+            className="block w-full rounded-lg bg-teal-400 px-4 py-2 text-center text-sm font-semibold text-slate-950 hover:bg-teal-300"
           >
             Request a new link
           </Link>
@@ -88,7 +88,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthLayout title="Choose a new password" subtitle={PASSWORD_RULE} footer={footer}>
       {check.isPending ? (
-        <p className="text-sm text-slate-500">Checking your link…</p>
+        <p className="text-sm text-slate-400">Checking your link…</p>
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <Alert>{formError}</Alert>

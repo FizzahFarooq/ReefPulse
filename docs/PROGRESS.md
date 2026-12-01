@@ -3,19 +3,20 @@
 _Last updated: 2026-12-01_
 
 ## Current status
-- **Phase 1b** (DB schema + auth + screens M1–M4) → **done & tested, not committed**.
+- **Phase 1b** done, committed `b7c5a71` (not pushed yet).
+- **Phase 2** (upload → MinIO → RQ → stub segmentation → status/results) → **done & tested, not committed**.
 - **Phase 1a** code done; **training ON HOLD** – team uses *free* Colab, which rarely gives a GPU
   (SRS CON-10 assumes Colab Pro). Options: Kaggle (free 30 GPU h/week), Colab Pro, university GPU.
 - **Phase 1b** verified by the team in the browser.
-- **Next:** Phase 2 (upload → MinIO → RQ job with stub model) – needs no GPU.
+- **Next:** Phase 3 needs the trained model; can start ARHS (Fizzah) + M6/M8 screens with the stub.
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
 |---|---|---|---|---|
 | 0 | Environment setup | – | both | ✅ done |
 | 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ⏸ code ready, training on hold (no GPU) |
-| 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done (uncommitted) |
-| 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ⏳ |
+| 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done |
+| 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ✅ done (uncommitted) |
 | 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ⏳ |
 | 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | ⏳ |
 | 5 | Suggestion engine (YAML rules), trends M9, PDF reports + share links M10 | M9, M7 | both | ⏳ |
@@ -23,6 +24,14 @@ _Last updated: 2026-12-01_
 | 7 | Hardening: timeouts/recovery (REL-7/9), backups, security tests, nginx HTTPS, perf checks, final docs | – | both | ⏳ |
 
 ## Decisions made
+- **Phase 2 design:** uploads validated by content with Pillow (JPEG/PNG, ≤20 MB, ≥512×512, date not in
+  future, depth ≥0, T1 < T2); originals + thumbnail stored in MinIO before queueing; job =
+  `app.pipeline.run.run_analysis` (timeout 300 s). Results saved in ONE commit at the end (REL-4).
+  Stuck jobs (processing >5 min, queued >30 min) set to Failed whenever status is read (REL-7/9);
+  retry endpoint (REL-10). Images processed at long side 1024 (training size). **Stub segmenter =
+  HSV colour rules** (labelled "placeholder" in UI) until the trained model exists. Other users'
+  analyses answer 404. Paired mode segments T1 + T2 only; alignment/change detection = Phase 4.
+- **UI theme:** switched all screens to dark (UI-1) + copyright footer (UI-10).
 - **Auth design (1b):** server-side Redis sessions (30-min sliding idle, cookie `reefpulse_session`,
   HttpOnly, SameSite=Lax); session id = `<user id>.<session_version>` – bumping the version (password
   reset) ends all sessions. argon2id hashes. Login lockout: 5 *failed* attempts / account / 15 min
@@ -55,7 +64,7 @@ _Last updated: 2026-12-01_
   preprocessing + model code.
 
 ## Open issues / to verify
-- [ ] Commit Phase 1b + the Colab notebook fixes (waiting for a clean Colab run, per team).
+- [ ] Push `b7c5a71` (1b) + commit/push Phase 2. Colab notebook fixes stay uncommitted until a clean GPU run.
 - [ ] Colab: "no backend with GPU available" – check compute units / try other GPU types; fallback =
       Kaggle notebook (free T4/P100, 30 h/week) – not built yet.
 - [ ] SEC-8: if MinIO is down during account deletion, files are only logged as failed → add a
@@ -133,3 +142,14 @@ Passwords live only in the gitignored `.env` files – never copy them here.
   placeholders. 7 vitest tests; lint + build ok. Verified register→login→me→delete through the Vite proxy.
 - Team confirmed Phase 1b works in the browser. Phase 1a training put on hold: free Colab gives
   "No backend with GPU available". CON-10 in SRS says Colab Pro – revisit GPU source later.
+- Committed Phase 1b (`b7c5a71`); push was not requested.
+- **Phase 2 backend:** `app/analyses/` (validation + endpoints: create, list, detail, retry, images,
+  locations, classes), `app/jobs.py`, `app/pipeline/` (stub segmenter + job), migration `6afc03afac8f`
+  (analyses.model_name, images.thumbnail_key), `scripts/dev_worker.py` (Windows). Docker build context
+  → repo root (images include `ml/`); backend image rebuilt + import-checked. CI installs `ml` for backend.
+  61 pytest tests (incl. fixed test-client login leakage). Live: real upload → MinIO → Redis → worker →
+  completed in ~1 s on a Coralscapes image; overlay checked visually.
+- **Phase 2 frontend:** dark theme + footer; Dashboard M5 (single/pair tabs, drag-and-drop with client
+  checks, location picker with previous locations, date/depth, upload progress, recent uploads cards);
+  `/analyses/:id` status page (Queued→Processing→Completed stepper, polling 2 s, Failed + "Try again",
+  first results view: overlay toggle + coverage bars). 15 vitest tests; lint + build ok.

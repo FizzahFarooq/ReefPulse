@@ -1,0 +1,12 @@
+# Build context is the repo root (docker-compose.yml). Send only what the images need.
+*
+!backend
+!ml/pyproject.toml
+!ml/src
+backend/venv
+backend/.env
+backend/tests
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache

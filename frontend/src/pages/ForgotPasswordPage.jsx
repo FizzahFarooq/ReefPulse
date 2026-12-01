@@ -37,7 +37,7 @@ export default function ForgotPasswordPage() {
       title="Forgot your password?"
       subtitle="Enter the email you registered with and we will send you a reset link. It works once and expires after 60 minutes."
       footer={
-        <Link to="/login" className="font-medium text-teal-700 hover:underline">
+        <Link to="/login" className="font-medium text-teal-300 hover:underline">
           Back to Log In
         </Link>
       }

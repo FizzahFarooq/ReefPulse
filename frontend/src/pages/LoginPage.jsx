@@ -46,7 +46,7 @@ export default function LoginPage() {
       footer={
         <>
           New to ReefPulse?{' '}
-          <Link to="/register" className="font-medium text-teal-700 hover:underline">
+          <Link to="/register" className="font-medium text-teal-300 hover:underline">
             Create account
           </Link>
         </>
@@ -77,7 +77,7 @@ export default function LoginPage() {
           {...register('password', rules.password)}
         />
         <div className="flex justify-end">
-          <Link to="/forgot-password" className="text-sm font-medium text-teal-700 hover:underline">
+          <Link to="/forgot-password" className="text-sm font-medium text-teal-300 hover:underline">
             Forgot Password?
           </Link>
         </div>

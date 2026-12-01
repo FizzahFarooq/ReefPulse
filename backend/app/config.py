@@ -48,6 +48,13 @@ class Config:
 
     MAX_CONTENT_LENGTH = 45 * 1024 * 1024  # two 20 MB images + form data (FR5.4)
 
+    # --- Analysis jobs ---
+    JOB_TIMEOUT_S = 300  # REL-7: a job running longer than 5 min is stopped and marked Failed
+    QUEUED_TIMEOUT_S = 1800  # a job waiting this long in the queue is assumed lost
+    # "stub" = colour-rule placeholder until the trained model is available (Phase 3)
+    SEGMENTER = os.getenv("SEGMENTER", "stub")
+    PROCESSING_LONG_SIDE = 1024  # images are processed at the resolution used in training
+
 
 class TestConfig(Config):
     TESTING = True

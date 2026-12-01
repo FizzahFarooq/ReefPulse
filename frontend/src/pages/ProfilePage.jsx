@@ -12,7 +12,7 @@ export default function ProfilePage() {
   const { data: user } = useMe()
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold text-slate-900">Profile &amp; settings</h1>
+      <h1 className="text-2xl font-semibold text-slate-100">Profile &amp; settings</h1>
       <ProfileForm key={user.id} user={user} />
       <DeleteAccount />
     </div>
@@ -20,11 +20,11 @@ export default function ProfilePage() {
 }
 
 function Card({ title, children, tone = 'default' }) {
-  const border = tone === 'danger' ? 'border-red-200' : 'border-slate-200'
+  const border = tone === 'danger' ? 'border-red-500/40' : 'border-slate-800'
   return (
-    <section className={`rounded-2xl border ${border} bg-white p-6 shadow-sm`}>
+    <section className={`rounded-2xl border ${border} bg-slate-900 p-6 shadow-sm`}>
       <h2
-        className={`text-lg font-semibold ${tone === 'danger' ? 'text-red-700' : 'text-slate-900'}`}
+        className={`text-lg font-semibold ${tone === 'danger' ? 'text-red-400' : 'text-slate-100'}`}
       >
         {title}
       </h2>
@@ -140,7 +140,7 @@ function DeleteAccount() {
 
   return (
     <Card title="Delete account" tone="danger">
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-slate-300">
         Permanently deletes your account together with all uploaded images, analysis results, ARHS
         history and reports. Shared report links stop working. This cannot be undone.
       </p>
@@ -152,7 +152,7 @@ function DeleteAccount() {
 
       {open && (
         <div
-          className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 px-4"
+          className="fixed inset-0 z-20 flex items-center justify-center bg-black/70 px-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-title"
@@ -160,12 +160,12 @@ function DeleteAccount() {
           <form
             onSubmit={handleSubmit(onSubmit)}
             noValidate
-            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-slate-900 p-6 shadow-xl"
           >
-            <h3 id="delete-title" className="text-lg font-semibold text-slate-900">
+            <h3 id="delete-title" className="text-lg font-semibold text-slate-100">
               Delete your account?
             </h3>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-slate-300">
               All your data will be removed permanently. Enter your password to confirm.
             </p>
             <Alert>{formError}</Alert>

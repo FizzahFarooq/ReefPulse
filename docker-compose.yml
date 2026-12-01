@@ -67,8 +67,8 @@ services:
   backend:
     profiles: ["app"]
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .  # repo root: the image also needs ml/ (see .dockerignore)
+      dockerfile: backend/Dockerfile
     env_file: ./backend/.env
     environment: &in_docker_urls
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -86,8 +86,8 @@ services:
   worker:
     profiles: ["app"]
     build:
-      context: ./backend
-      dockerfile: Dockerfile.worker
+      context: .
+      dockerfile: backend/Dockerfile.worker
     env_file: ./backend/.env
     environment: *in_docker_urls
     command: ["rq", "worker", "--url", "redis://redis:6379/0", "analysis"]

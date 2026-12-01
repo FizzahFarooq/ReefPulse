@@ -165,6 +165,7 @@ class Analysis(TimestampMixin, db.Model):
     mode: Mapped[AnalysisMode] = mapped_column(str_enum(AnalysisMode))
     status: Mapped[JobStatus] = mapped_column(str_enum(JobStatus), default=JobStatus.QUEUED)
     job_id: Mapped[str | None] = mapped_column(String(64))  # RQ job id
+    model_name: Mapped[str | None] = mapped_column(String(80))  # which segmenter produced it
     error_message: Mapped[str | None] = mapped_column(Text)
     # Paired mode only (Module 4): area %, change rate, transition matrix, alignment quality
     change_stats: Mapped[dict | None] = mapped_column(JSONType)
@@ -208,6 +209,7 @@ class Image(TimestampMixin, db.Model):
     aligned_key: Mapped[str | None] = mapped_column(String(512))  # T2 aligned to T1
     mask_key: Mapped[str | None] = mapped_column(String(512))
     overlay_key: Mapped[str | None] = mapped_column(String(512))
+    thumbnail_key: Mapped[str | None] = mapped_column(String(512))  # small JPEG for lists
     coverage: Mapped[dict | None] = mapped_column(JSONType)  # {"live_coral": 31.2, ...} percent
     mean_confidence: Mapped[float | None] = mapped_column(Float)
 

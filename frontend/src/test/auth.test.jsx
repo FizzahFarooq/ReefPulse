@@ -43,9 +43,18 @@ describe('route guards', () => {
   })
 
   it('shows the dashboard to a logged-in user', async () => {
-    api.get.mockResolvedValue({ data: { user } })
+    api.get.mockImplementation((url) =>
+      Promise.resolve({
+        data:
+          url === '/auth/me'
+            ? { user }
+            : url === '/locations'
+              ? { locations: [] }
+              : { analyses: [], total: 0 },
+      }),
+    )
     renderAt('/login')
-    expect(await screen.findByText('Welcome, Eman')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Analyze reef images' })).toBeInTheDocument()
   })
 })
 

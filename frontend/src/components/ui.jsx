@@ -4,23 +4,23 @@ export function TextField({ label, error, id, hint, ...inputProps }) {
   const errorId = `${id}-error`
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-200">
         {label}
       </label>
       <input
         id={id}
         aria-invalid={error ? 'true' : 'false'}
         aria-describedby={error ? errorId : undefined}
-        className={`block w-full rounded-lg border px-3 py-2 text-slate-900 shadow-sm outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 ${
+        className={`block w-full rounded-lg border bg-slate-950 px-3 py-2 text-slate-100 shadow-sm outline-none focus:ring-2 disabled:bg-slate-800 disabled:text-slate-400 ${
           error
-            ? 'border-red-400 focus:ring-red-200'
-            : 'border-slate-300 focus:border-teal-500 focus:ring-teal-100'
+            ? 'border-red-500 focus:ring-red-500/30'
+            : 'border-slate-700 focus:border-teal-400 focus:ring-teal-400/30'
         }`}
         {...inputProps}
       />
-      {hint && !error && <p className="text-xs text-slate-500">{hint}</p>}
+      {hint && !error && <p className="text-xs text-slate-400">{hint}</p>}
       {error && (
-        <p id={errorId} role="alert" className="text-sm text-red-600">
+        <p id={errorId} role="alert" className="text-sm text-red-400">
           {error}
         </p>
       )}
@@ -30,10 +30,10 @@ export function TextField({ label, error, id, hint, ...inputProps }) {
 
 export function Button({ variant = 'primary', loading, children, className = '', ...props }) {
   const styles = {
-    primary: 'bg-teal-600 text-white hover:bg-teal-700 focus:ring-teal-200',
-    danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-200',
+    primary: 'bg-teal-400 text-slate-950 hover:bg-teal-300 focus:ring-teal-400/40',
+    danger: 'bg-red-600 text-white hover:bg-red-500 focus:ring-red-500/40',
     secondary:
-      'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:ring-slate-200',
+      'border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 focus:ring-slate-200',
   }
   return (
     <button
@@ -49,9 +49,9 @@ export function Button({ variant = 'primary', loading, children, className = '',
 export function Alert({ kind = 'error', children }) {
   if (!children) return null
   const styles = {
-    error: 'border-red-200 bg-red-50 text-red-800',
-    success: 'border-green-200 bg-green-50 text-green-800',
-    info: 'border-sky-200 bg-sky-50 text-sky-800',
+    error: 'border-red-500/40 bg-red-500/10 text-red-200',
+    success: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
+    info: 'border-sky-500/40 bg-sky-500/10 text-sky-200',
   }
   return (
     <div
@@ -65,7 +65,7 @@ export function Alert({ kind = 'error', children }) {
 
 export function FullPageMessage({ children }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-600">
+    <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
       {children}
     </div>
   )
@@ -73,8 +73,17 @@ export function FullPageMessage({ children }) {
 
 export function Logo({ className = '' }) {
   return (
-    <span className={`font-bold tracking-tight text-teal-700 ${className}`}>
-      Reef<span className="text-sky-600">Pulse</span>
+    <span className={`font-bold tracking-tight text-teal-300 ${className}`}>
+      Reef<span className="text-sky-400">Pulse</span>
     </span>
+  )
+}
+
+/** Copyright line shown on every screen (UI-10). */
+export function Footer() {
+  return (
+    <footer className="py-6 text-center text-xs text-slate-400">
+      © {new Date().getFullYear()} ReefPulse. All rights reserved.
+    </footer>
   )
 }

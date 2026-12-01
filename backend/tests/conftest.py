@@ -1,4 +1,5 @@
 import pytest
+from flask import g
 
 from app import create_app, storage
 from app.config import TestConfig
@@ -13,6 +14,13 @@ def app(monkeypatch):
     monkeypatch.setattr(storage, "delete_user_objects", deleted.append)  # no MinIO in tests
     app = create_app(TestConfig)
     app.deleted_user_files = deleted
+
+    # The fixture keeps one app context open for direct DB access; Flask then reuses it for
+    # every request, so Flask-Login's cached user would leak between test clients. Forget it.
+    @app.teardown_request
+    def _forget_login_user(_exc):
+        g.pop("_login_user", None)
+
     with app.app_context():
         db.create_all()
         limiter.reset()

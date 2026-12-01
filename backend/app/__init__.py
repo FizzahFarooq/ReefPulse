@@ -32,11 +32,13 @@ def create_app(config_class=Config):
     )
 
     from . import models  # noqa: F401 - registers tables for Flask-Migrate
+    from .analyses import bp as analyses_bp
     from .auth import bp as auth_bp
     from .health import bp as health_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(analyses_bp)
 
     @app.after_request
     def no_store(response):

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
-import { Logo } from '../components/ui'
+import { Footer, Logo } from '../components/ui'
 import { useLogout, useMe } from '../auth/useAuth'
 
 const tabClass = ({ isActive }) =>
   `rounded-md px-3 py-2 text-sm font-medium ${
-    isActive ? 'bg-teal-50 text-teal-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    isActive ? 'bg-teal-400/15 text-teal-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
   }`
 
 /** Shell for every authenticated screen: navigation bar + profile menu (FR5.1, FR4.4). */
@@ -37,8 +37,8 @@ export default function AppLayout() {
     .toUpperCase()
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="flex min-h-screen flex-col bg-slate-950">
+      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
           <Link to="/dashboard">
             <Logo className="text-xl" />
@@ -57,23 +57,23 @@ export default function AppLayout() {
               onClick={() => setMenuOpen((o) => !o)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 hover:bg-slate-100"
+              className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 hover:bg-slate-800"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-600 text-xs font-semibold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-400 text-xs font-semibold text-slate-950">
                 {initials}
               </span>
-              <span className="hidden text-sm text-slate-700 sm:inline">{user?.full_name}</span>
+              <span className="hidden text-sm text-slate-200 sm:inline">{user?.full_name}</span>
             </button>
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 z-10 mt-2 w-48 rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                className="absolute right-0 z-10 mt-2 w-48 rounded-lg border border-slate-800 bg-slate-900 py-1 shadow-lg"
               >
                 <Link
                   role="menuitem"
                   to="/profile"
                   onClick={() => setMenuOpen(false)}
-                  className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  className="block px-4 py-2 text-sm text-slate-200 hover:bg-slate-800"
                 >
                   Profile &amp; settings
                 </Link>
@@ -81,7 +81,7 @@ export default function AppLayout() {
                   role="menuitem"
                   type="button"
                   onClick={handleLogout}
-                  className="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                  className="block w-full px-4 py-2 text-left text-sm text-slate-200 hover:bg-slate-800"
                 >
                   Log Out
                 </button>
@@ -90,9 +90,10 @@ export default function AppLayout() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         <Outlet />
       </main>
+      <Footer />
     </div>
   )
 }

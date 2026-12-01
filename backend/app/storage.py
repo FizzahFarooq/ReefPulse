@@ -31,3 +31,21 @@ def delete_user_objects(user_id: int) -> int:
         if errors:
             raise RuntimeError(f"{len(errors)} objects could not be deleted")
     return len(objects)
+
+
+def put_bytes(key: str, data: bytes, content_type: str) -> None:
+    import io
+
+    get_client().put_object(
+        current_app.config["MINIO_BUCKET"], key, io.BytesIO(data), len(data),
+        content_type=content_type,
+    )  # fmt: skip
+
+
+def get_bytes(key: str) -> bytes:
+    response = get_client().get_object(current_app.config["MINIO_BUCKET"], key)
+    try:
+        return response.read()
+    finally:
+        response.close()
+        response.release_conn()
