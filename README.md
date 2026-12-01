@@ -38,6 +38,7 @@ npm install
 | Terminal | Command | URL |
 |---|---|---|
 | 1 | `docker compose up -d` | — |
+| (once, and after pulling new migrations) | `cd backend && venv/Scripts/flask --app wsgi db upgrade` | — |
 | 2 | `cd backend && venv/Scripts/flask --app wsgi run --debug` | http://localhost:5000/api/health |
 | 3 | `cd frontend && npm run dev` | http://localhost:5173 |
 

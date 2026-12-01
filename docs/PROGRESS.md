@@ -1,18 +1,20 @@
 # ReefPulse – Progress Tracker
 
-_Last updated: 2026-11-28_
+_Last updated: 2026-12-01_
 
 ## Current status
-- **Phase:** 1a – Dataset + baseline model → **code done & tested locally; first real Colab training run pending**
-- **Next:** Eman runs `ml/notebooks/01_train_baseline.ipynb` on Colab (CoralscapesV2) and reports test metrics.
-  Phase 1b (DB schema + auth) not started.
+- **Phase 1b** (DB schema + auth + screens M1–M4) → **done & tested, not committed**.
+- **Phase 1a** code done; **training ON HOLD** – team uses *free* Colab, which rarely gives a GPU
+  (SRS CON-10 assumes Colab Pro). Options: Kaggle (free 30 GPU h/week), Colab Pro, university GPU.
+- **Phase 1b** verified by the team in the browser.
+- **Next:** Phase 2 (upload → MinIO → RQ job with stub model) – needs no GPU.
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
 |---|---|---|---|---|
 | 0 | Environment setup | – | both | ✅ done |
-| 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | 🟡 code ready, Colab training pending |
-| 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ⏳ not started |
+| 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ⏸ code ready, training on hold (no GPU) |
+| 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done (uncommitted) |
 | 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ⏳ |
 | 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ⏳ |
 | 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | ⏳ |
@@ -21,6 +23,15 @@ _Last updated: 2026-11-28_
 | 7 | Hardening: timeouts/recovery (REL-7/9), backups, security tests, nginx HTTPS, perf checks, final docs | – | both | ⏳ |
 
 ## Decisions made
+- **Auth design (1b):** server-side Redis sessions (30-min sliding idle, cookie `reefpulse_session`,
+  HttpOnly, SameSite=Lax); session id = `<user id>.<session_version>` – bumping the version (password
+  reset) ends all sessions. argon2id hashes. Login lockout: 5 *failed* attempts / account / 15 min
+  (Flask-Limiter, Redis). Reset tokens: random, only SHA-256 stored, single use, 60 min, newer request
+  invalidates older links. `audit_events` has no FK so it outlives deleted accounts.
+- **Schema (1b):** users, password_reset_tokens, locations (case-insensitive `name_key`), analyses
+  (UUID, status queued/processing/completed/failed), images (single/t1/t2, MinIO keys, coverage JSON),
+  arhs_records (one per completed analysis), suggestions, reports (UUID, random `share_token`),
+  audit_events. All user data `ON DELETE CASCADE`. Enums stored as strings. Migration `dc76c6489296`.
 - Python **3.12** everywhere (matches Colab). Backend venv at `backend/venv`.
 - Job queue: **Redis + RQ** (queue name `analysis`); worker runs in Docker.
 - **React 19** kept (docs say 18 – update the doc).
@@ -44,6 +55,13 @@ _Last updated: 2026-11-28_
   preprocessing + model code.
 
 ## Open issues / to verify
+- [ ] Commit Phase 1b + the Colab notebook fixes (waiting for a clean Colab run, per team).
+- [ ] Colab: "no backend with GPU available" – check compute units / try other GPU types; fallback =
+      Kaggle notebook (free T4/P100, 30 h/week) – not built yet.
+- [ ] SEC-8: if MinIO is down during account deletion, files are only logged as failed → add a
+      retry/cleanup job (Phase 7). SEC-10: add a purge job for audit_events older than 90 days (Phase 7).
+- [ ] Behind nginx (Phase 7): add ProxyFix so audit IPs / rate limits use the real client IP;
+      set `SESSION_COOKIE_SECURE=true` with HTTPS.
 - [x] Start MinIO and create bucket – `/api/health` reports database, redis, storage all ok.
 - [ ] Build worker image once (`docker compose --profile app up -d --build worker`) – not yet built (large torch download).
 - [x] smp `UnetPlusPlus` + `mit_b2` → not supported; custom decoder written and tested.
@@ -90,3 +108,28 @@ Passwords live only in the gitignored `.env` files – never copy them here.
   gitignored) and visually checked mask mapping; CPU smoke training, resume and evaluation work.
 - Team chose **CoralscapesV2**: defaults switched (prepare script, config, notebook); V2 sample verified.
 - Committed Phase 1a and pushed to GitHub (origin `FizzahFarooq/ReefPulse`).
+
+### 2026-12-01
+- Colab issue 1: clone failed (private repo, `GH_TOKEN` secret not readable; cell silently fell back to
+  no token). Fixed the notebook clone cell: clear errors for missing secret / no notebook access /
+  bad token; token masked in output.
+- Colab issue 2: training hung at W&B's interactive login prompt (`!python` subprocess has no stdin).
+  `train.py` now only uses W&B if `WANDB_API_KEY` (or a `wandb login` netrc entry) exists, otherwise
+  logs to console; notebook W&B cell reads the optional `WANDB_API_KEY` Colab secret and never prompts.
+  Workaround without pulling: `os.environ['WANDB_MODE'] = 'disabled'` before the training cell.
+- Colab run confirmed: GPU (cuda + AMP), CoralscapesV2 prepared, V2 train class weights:
+  live 0.64, bleached 17.25, dead 3.50, algae 2.33, substrate 0.58, others 0.39.
+- Colab issue 3: clone cell had a broken string (`"\n"` saved as real line breaks -> SyntaxError).
+  Fixed; all notebook code cells syntax-checked. Still uncommitted (awaiting OK to commit + push).
+- Colab: session had no GPU (`nvidia-smi` not found) – needs a GPU runtime. Paused; Phase 1b first.
+- **Phase 1b backend:** `app/models.py` (full schema), `app/auth/` (register, login, logout, me,
+  forgot/check/reset password, profile get/update/delete), `app/storage.py`, JSON error handlers,
+  `Cache-Control: no-store` on /api. Migration created + applied to Postgres (downgrade/upgrade tested).
+  34 pytest tests (FR1–FR4, SEC-1/3/5/6/8/10). Live-checked with real Redis sessions (TTL 1800 s),
+  Mailpit reset e-mail, lockout at the 6th wrong guess, cascade delete.
+- **Phase 1b frontend:** axios client (+ 401 → logged-out handling), `useMe/useLogin/useLogout`,
+  route guards, AuthLayout + AppLayout (nav: Dashboard / Analysis / profile menu), pages Login (M2),
+  Register (M1), Forgot + Reset password (M3), Profile with delete dialog (M4); Dashboard/Analysis
+  placeholders. 7 vitest tests; lint + build ok. Verified register→login→me→delete through the Vite proxy.
+- Team confirmed Phase 1b works in the browser. Phase 1a training put on hold: free Colab gives
+  "No backend with GPU available". CON-10 in SRS says Colab Pro – revisit GPU source later.

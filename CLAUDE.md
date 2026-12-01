@@ -36,12 +36,19 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **Coralscapes
 ## Commands
 - Infra: `docker compose up -d`
 - Backend: `cd backend && venv/Scripts/flask --app wsgi run --debug` → http://localhost:5000/api/health
+- DB migrations (Flask-Migrate/Alembic, `backend/migrations/`): after changing `app/models.py` run
+  `venv/Scripts/flask --app wsgi db migrate -m "..."`, review the file, then `... db upgrade`.
 - Backend checks: `venv/Scripts/ruff check . && venv/Scripts/ruff format --check . && venv/Scripts/pytest`
 - Frontend: `cd frontend && npm run dev | npm run lint | npm test | npm run build`
 - ML (from repo root, venv `ml/venv`, CPU): `ml/venv/Scripts/python -m pytest ml`;
   `cd ml && venv/Scripts/ruff check .`; data sample: `ml/venv/Scripts/python ml/scripts/prepare_coralscapes.py --splits train validation --limit 12 --out ml/data/coralscapes_v2_6c_sample`;
   smoke train: `ml/venv/Scripts/python ml/scripts/train.py --config ml/configs/baseline_mitb2_unetpp.yaml --data-root ml/data/coralscapes_v2_6c_sample --smoke`
 - Real training happens on Colab via `ml/notebooks/01_train_baseline.ipynb`.
+
+## Backend layout
+- `app/models.py` – whole schema; `app/auth/` – Module 1 (routes, schemas, security); `app/storage.py` – MinIO.
+- API errors: `{message, errors: {field: [msg]}}` (400) – frontend `applyFieldErrors` shows them beside fields.
+- Tests: sqlite in-memory + cachelib sessions + memory rate limits; `tests/conftest.py` has `register`/`login` helpers.
 
 ## Environment gotchas
 - Windows machine, no NVIDIA GPU → local inference is CPU; training on Colab.

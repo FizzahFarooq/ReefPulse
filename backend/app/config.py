@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 from dotenv import load_dotenv
 
@@ -14,6 +15,24 @@ class Config:
     REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     RQ_QUEUE = os.getenv("RQ_QUEUE", "analysis")
 
+    # --- Sessions (SEC-5): server-side in Redis, 30 min idle timeout ---
+    # The expiry is refreshed on every request, so it only runs out after 30 min of inactivity.
+    # Logout deletes the session from Redis, so the old cookie stops working immediately.
+    SESSION_TYPE = "redis"
+    SESSION_PERMANENT = True
+    SESSION_REFRESH_EACH_REQUEST = True
+    SESSION_KEY_PREFIX = "session:"
+    PERMANENT_SESSION_LIFETIME = timedelta(minutes=30)
+    SESSION_COOKIE_NAME = "reefpulse_session"
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"  # cookie is not sent on cross-site POSTs (CSRF protection)
+    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
+
+    # --- Rate limiting (SEC-6) ---
+    RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", REDIS_URL)
+    RATELIMIT_HEADERS_ENABLED = True
+    LOGIN_FAILURES_PER_ACCOUNT = "5 per 15 minutes"
+
     MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
     MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY")
     MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY")
@@ -25,6 +44,7 @@ class Config:
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "no-reply@reefpulse.local")
 
     FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+    PASSWORD_RESET_TTL = timedelta(minutes=60)  # FR3.2
 
     MAX_CONTENT_LENGTH = 45 * 1024 * 1024  # two 20 MB images + form data (FR5.4)
 
@@ -33,3 +53,6 @@ class TestConfig(Config):
     TESTING = True
     SECRET_KEY = "test"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SESSION_TYPE = "cachelib"  # in-memory sessions, no Redis needed for tests
+    RATELIMIT_STORAGE_URI = "memory://"
+    MAIL_SUPPRESS_SEND = True

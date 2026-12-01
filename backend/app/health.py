@@ -1,10 +1,10 @@
 """Health check: confirms the API can reach every infrastructure service."""
 
 from flask import Blueprint, current_app
-from minio import Minio
 from redis import Redis
 from sqlalchemy import text
 
+from . import storage
 from .extensions import db
 
 bp = Blueprint("health", __name__, url_prefix="/api")
@@ -19,14 +19,7 @@ def _check(fn):
 
 
 def _minio():
-    cfg = current_app.config
-    client = Minio(
-        cfg["MINIO_ENDPOINT"],
-        access_key=cfg["MINIO_ACCESS_KEY"],
-        secret_key=cfg["MINIO_SECRET_KEY"],
-        secure=cfg["MINIO_SECURE"],
-    )
-    client.bucket_exists(cfg["MINIO_BUCKET"])
+    storage.get_client().bucket_exists(current_app.config["MINIO_BUCKET"])
 
 
 @bp.get("/health")
