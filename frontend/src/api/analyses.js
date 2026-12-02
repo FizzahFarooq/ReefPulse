@@ -57,3 +57,19 @@ export function useRetryAnalysis(id) {
     },
   })
 }
+
+export function useModelInfo() {
+  return useQuery({
+    queryKey: ['model'],
+    queryFn: () => api.get('/model').then((r) => r.data),
+    staleTime: Infinity,
+  })
+}
+
+export function useClasses() {
+  return useQuery({
+    queryKey: ['classes'],
+    queryFn: () => api.get('/classes').then((r) => r.data.classes),
+    staleTime: Infinity,
+  })
+}

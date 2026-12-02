@@ -50,7 +50,9 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **Coralscapes
 ## Backend layout
 - `app/models.py` – whole schema; `app/auth/` – Module 1 (routes, schemas, security); `app/storage.py` – MinIO.
 - `app/analyses/` – uploads + validation + job/image endpoints; `app/jobs.py` – RQ queue + stale-job
-  expiry; `app/pipeline/` – worker job (`run.py`) and segmenters (`segmenter.py`, `SEGMENTER=stub` for now).
+  expiry; `app/pipeline/` – worker job (`run.py`) and segmenters (`segmenter.py`: `stub` | `model`
+  via `MODEL_PATH`, wraps `reefpulse_ml.inference.Predictor`). `app/arhs.py` – ARHS formulas
+  (PROVISIONAL weights, version stored with every record).
 - MinIO keys: `users/<uid>/analyses/<analysis id>/<single|t1|t2>/{original.*,thumbnail.jpg,preprocessed.jpg,mask.png,overlay.jpg}`.
 - Docker build context is the repo root (images also copy `ml/`); see root `.dockerignore`.
 - Frontend: dark theme (slate-950 + teal accent, UI-1); class colours always come from the API (`/api/classes`, coverage).

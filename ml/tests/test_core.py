@@ -77,3 +77,34 @@ def test_model_forward_shape():
     with torch.no_grad():
         out = model(torch.randn(1, 3, 256, 384))
     assert out.shape == (1, NUM_CLASSES, 256, 384)
+
+
+def test_predictor_loads_checkpoint_and_predicts(tmp_path):
+    import json
+
+    import torch
+
+    from reefpulse_ml.inference import Predictor
+    from reefpulse_ml.model import build_model
+
+    cfg = {
+        "name": "tiny",
+        "model": {
+            "arch": "mit_unetplusplus",
+            "encoder": "mit_b0",
+            "decoder_channels": [16, 32, 64, 64],
+        },
+        "data": {"color_correction": True},
+    }
+    model = build_model({**cfg["model"], "encoder_weights": None})
+    torch.save({"model": model.state_dict(), "config": cfg, "epoch": 3}, tmp_path / "best.pt")
+    (tmp_path / "metrics_test.json").write_text(json.dumps({"mean_iou": 0.61}))
+
+    p = Predictor(tmp_path / "best.pt")
+    rgb = np.random.default_rng(0).integers(0, 255, (70, 100, 3), dtype=np.uint8)
+    mask, conf = p.predict(rgb)
+    assert mask.shape == conf.shape == (70, 100)  # padding is cropped away again
+    assert mask.dtype == np.uint8 and mask.max() < 6
+    assert 0 <= conf.min() and conf.max() <= 1
+    assert p.color_correction is True and p.name == "tiny (epoch 3)"
+    assert p.test_metrics == {"mean_iou": 0.61}

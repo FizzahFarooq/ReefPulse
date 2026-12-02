@@ -4,6 +4,7 @@ Every segmenter takes an RGB uint8 image (H, W, 3) and returns
     mask        uint8 (H, W) with class ids 0..5 (see reefpulse_ml.classes)
     confidence  float32 (H, W) in [0, 1] - the model's probability for the chosen class
 
+ModelSegmenter (SEGMENTER=model, MODEL_PATH=.../best.pt) uses the trained network.
 StubSegmenter is a PLACEHOLDER: simple colour rules, no learning. It lets the whole pipeline
 (upload -> queue -> results) be built and tested before the trained model exists. Phase 3 adds
 the real model behind the same interface; nothing else in the pipeline has to change.
@@ -41,12 +42,31 @@ class StubSegmenter:
         return mask, confidence
 
 
+class ModelSegmenter:
+    """The trained MiT-B2 + UNet++ model (needs torch, smp, timm - installed in the worker)."""
+
+    def __init__(self, checkpoint: str):
+        from reefpulse_ml.inference import Predictor  # noqa: PLC0415 - heavy, only when used
+
+        self._predictor = Predictor(checkpoint)
+        self.name = self._predictor.name
+        self.color_correction = self._predictor.color_correction  # same as in training
+
+    def predict(self, rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return self._predictor.predict(rgb)
+
+
 @cache
-def _build(kind: str):
+def _build(kind: str, model_path: str | None):
     if kind == "stub":
         return StubSegmenter()
-    raise ValueError(f"unknown SEGMENTER '{kind}' (the trained model is added in Phase 3)")
+    if kind == "model":
+        if not model_path:
+            raise ValueError("SEGMENTER=model needs MODEL_PATH (path to best.pt)")
+        return ModelSegmenter(model_path)
+    raise ValueError(f"unknown SEGMENTER '{kind}' (use 'stub' or 'model')")
 
 
 def get_segmenter():
-    return _build(current_app.config["SEGMENTER"])
+    cfg = current_app.config
+    return _build(cfg["SEGMENTER"], cfg.get("MODEL_PATH"))

@@ -8,7 +8,9 @@ _Last updated: 2026-12-01_
 - **Phase 1a** code done; **training ON HOLD** – team uses *free* Colab, which rarely gives a GPU
   (SRS CON-10 assumes Colab Pro). Options: Kaggle (free 30 GPU h/week), Colab Pro, university GPU.
 - **Phase 1b** verified by the team in the browser.
-- **Next:** Phase 3 needs the trained model; can start ARHS (Fizzah) + M6/M8 screens with the stub.
+- **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → **done & tested with the stub, not committed**.
+  Only missing piece: the trained `best.pt` (GPU). Switching = config only (README "Using the trained model").
+- **Next:** Fizzah reviews ARHS weights; then Phase 4 (change detection, M7, 4-weight ARHS).
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
@@ -17,13 +19,18 @@ _Last updated: 2026-12-01_
 | 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ⏸ code ready, training on hold (no GPU) |
 | 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done |
 | 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ✅ done |
-| 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ⏳ |
+| 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ✅ done with stub (model file pending) |
 | 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | ⏳ |
 | 5 | Suggestion engine (YAML rules), trends M9, PDF reports + share links M10 | M9, M7 | both | ⏳ |
 | 6 | Evaluation: ablations, metrics, ARHS expert validation, sensitivity, suggestion rating | M6, M5 FE-5/6 | Fizzah | ⏳ (runs alongside 3–5) |
 | 7 | Hardening: timeouts/recovery (REL-7/9), backups, security tests, nginx HTTPS, perf checks, final docs | – | both | ⏳ |
 
 ## Decisions made
+- **ARHS v0.1 (provisional, Phase 3):** benthos-only (excludes "others"). C = min(live/benthos ÷ 0.5, 1),
+  H = live/(live+bleached+dead) (bleached AND dead lower it – first version used only bleaching and a
+  test showed dead-coral reefs scored too high), A = 1 − algae/benthos. Single = 0.5C+0.3H+0.2A;
+  paired = 0.4C+0.25H+0.15A+0.2R with R=(1+change_rate)/2 (Phase 4). Category from the rounded score.
+  <5% reef floor → job Failed with a plain message (no ARHS, REL-3). Pairs get ARHS only in Phase 4.
 - **Phase 2 design:** uploads validated by content with Pillow (JPEG/PNG, ≤20 MB, ≥512×512, date not in
   future, depth ≥0, T1 < T2); originals + thumbnail stored in MinIO before queueing; job =
   `app.pipeline.run.run_analysis` (timeout 300 s). Results saved in ONE commit at the end (REL-4).
@@ -81,7 +88,9 @@ _Last updated: 2026-12-01_
 - [ ] Bleached coral is rare (~1% of pixels in sample → class weight ≈16). Watch its IoU; options if
       low: focal loss, oversampling images containing bleaching, higher-res crops.
 - [ ] ~25–30% of Coralscapes pixels are unlabelled (ignored in training) – expected, mention in report.
-- [ ] Decide whether ARHS coverage % should exclude "others" (water/fish/background) from the denominator (Phase 3, Fizzah).
+- [x] ARHS uses the reef floor only (excludes "others") – implemented; coverage shown to users still sums to 100% of the image (FR6.4).
+- [ ] **Fizzah: confirm/adjust ARHS v0.1 weights** in `backend/app/arhs.py` (single 0.5/0.3/0.2, paired
+      0.4/0.25/0.15/0.2, CORAL_REFERENCE 0.5, MIN_BENTHIC 5%) → calibrate vs experts (PER-13), ±10% sensitivity (PER-14).
 - [ ] Docs inconsistencies: Scope work-division module numbers ≠ module list; React 18 vs 19; CON-18 says ≥12 expert raters vs PER-13 says ≥2.
 - [x] Pushed to GitHub. Check the first CI run on the repo's Actions tab.
 
@@ -154,3 +163,14 @@ Passwords live only in the gitignored `.env` files – never copy them here.
   `/analyses/:id` status page (Queued→Processing→Completed stepper, polling 2 s, Failed + "Try again",
   first results view: overlay toggle + coverage bars). 15 vitest tests; lint + build ok.
 - Pushed 1b. Committed Phase 2 (`658bd53`) and the Colab notebook fixes (`f69e7d1`) – both local only.
+- Pushed Phase 2 + notebook fixes (`d9f2cee`).
+- **Phase 3 backend:** `app/arhs.py` (3/4-weight formulas, indicators for Module 9), ARHS record saved in
+  the same commit as results; `previous` score at same location (FR6.6); `/api/model` (test metrics
+  from `metrics_test.json`, FR8.3); `mask_color` image view; `ModelSegmenter` (SEGMENTER=model,
+  MODEL_PATH) + `reefpulse_ml/inference.py` `Predictor` (loads best.pt, pads to /32, softmax
+  confidence) with an ML test. Compose mounts `ml/checkpoints` → `/models`. 86 backend + 10 ML tests.
+- **Phase 3 frontend:** M6 (overlay toggle, ARHS half-circle gauge with Healthy/Moderate/Critical text,
+  comparison with previous score, "How is this score calculated?", coverage, metadata tiles, viewer
+  link); M8 viewer `/analyses/:id/segmentation` (Overlay / Mask Only / Original, T1/T2 selector,
+  legend, model metrics cards). 19 vitest tests; lint + build ok.
+- Live: two real Coralscapes images at one location → completed, ARHS 97 then 98 ("up 1 point").

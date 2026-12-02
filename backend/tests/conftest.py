@@ -1,7 +1,7 @@
 import pytest
 from flask import g
 
-from app import create_app, storage
+from app import create_app, jobs, storage
 from app.config import TestConfig
 from app.extensions import db, limiter
 
@@ -56,3 +56,26 @@ def user_client(client):
     assert register(client).status_code == 201
     assert login(client).status_code == 200
     return client
+
+
+@pytest.fixture
+def store(monkeypatch):
+    """In-memory MinIO replacement."""
+    objects = {}
+    monkeypatch.setattr(storage, "put_bytes", lambda k, d, ct: objects.__setitem__(k, d))
+    monkeypatch.setattr(storage, "get_bytes", lambda k: objects[k])
+    return objects
+
+
+@pytest.fixture
+def queued(monkeypatch):
+    """Records enqueued analyses instead of talking to Redis."""
+    calls = []
+
+    def fake_enqueue(analysis):
+        calls.append(str(analysis.id))
+        analysis.job_id = f"job-{len(calls)}"
+        return analysis.job_id
+
+    monkeypatch.setattr(jobs, "enqueue", fake_enqueue)
+    return calls

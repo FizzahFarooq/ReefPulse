@@ -76,8 +76,12 @@ services:
       MINIO_ENDPOINT: minio:9000
       MAIL_SERVER: mailpit
       MAIL_PORT: "1025"
+      # trained model (used when SEGMENTER=model in backend/.env); ml/checkpoints is mounted below
+      MODEL_PATH: /models/baseline_mitb2_unetpp/best.pt
     ports:
       - "5000:5000"
+    volumes:
+      - ./ml/checkpoints:/models:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -91,6 +95,8 @@ services:
     env_file: ./backend/.env
     environment: *in_docker_urls
     command: ["rq", "worker", "--url", "redis://redis:6379/0", "analysis"]
+    volumes:
+      - ./ml/checkpoints:/models:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

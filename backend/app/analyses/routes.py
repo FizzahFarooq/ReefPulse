@@ -12,10 +12,13 @@ Another user's analysis always answers 404, so ids cannot even be confirmed to e
 """
 
 import io
+import json
 import logging
 import uuid
+from pathlib import Path
 
-from flask import Blueprint, abort, request, send_file
+import numpy as np
+from flask import Blueprint, abort, current_app, request, send_file
 from flask_login import current_user, login_required
 from PIL import Image as PILImage
 from PIL import ImageOps
@@ -23,7 +26,15 @@ from reefpulse_ml.classes import CLASSES
 
 from .. import jobs, storage
 from ..extensions import db, limiter
-from ..models import Analysis, AnalysisMode, Image, ImageRole, JobStatus, Location
+from ..models import (
+    Analysis,
+    AnalysisMode,
+    ArhsRecord,
+    Image,
+    ImageRole,
+    JobStatus,
+    Location,
+)
 from .validation import RULES_TEXT, UploadError, validate_upload
 
 log = logging.getLogger(__name__)
@@ -33,13 +44,16 @@ IMAGE_KINDS = {
     "original": "original_key",
     "preprocessed": "preprocessed_key",
     "overlay": "overlay_key",
-    "mask": "mask_key",
+    "mask": "mask_key",  # class ids 0..5 (grey levels) - for downloads / evaluation
+    "mask_color": "mask_key",  # same mask drawn in the class colours (M8 "Mask only")
     "thumbnail": "thumbnail_key",
 }
 CLASS_INFO = [
     {"id": i, "key": k, "name": n, "color": "#{:02x}{:02x}{:02x}".format(*c)}
     for i, k, n, c in CLASSES
 ]
+COLOR_LUT = np.zeros((256, 3), dtype=np.uint8)
+COLOR_LUT[: len(CLASSES)] = [c for *_, c in CLASSES]
 
 
 # --- serialisation ----------------------------------------------------------------------------
@@ -84,10 +98,49 @@ def analysis_dict(a: Analysis, full: bool = False) -> dict:
         "created_at": a.created_at.isoformat(),
         "completed_at": a.completed_at.isoformat() if a.completed_at else None,
         "model_name": a.model_name,
-        "arhs": (
-            {"score": a.arhs.score, "category": a.arhs.category.value} if a.arhs else None
-        ),  # Phase 3
+        "arhs": arhs_dict(a.arhs, full),
         "images": [image_dict(a, i, full) for i in images],
+        **({"previous": previous_score(a)} if full else {}),
+    }
+
+
+def arhs_dict(record: ArhsRecord | None, full: bool) -> dict | None:
+    if record is None:
+        return None
+    d = {"score": round(record.score), "category": record.category.value}
+    if full:
+        d["exact_score"] = record.score
+        d["details"] = record.components  # version, weights, components, indicators
+    return d
+
+
+def previous_score(a: Analysis) -> dict | None:
+    """FR6.6: the user's previous ARHS observation at the same location (None if first)."""
+    cur = a.arhs
+    if cur is None:
+        return None
+    earlier = db.or_(
+        ArhsRecord.observed_at < cur.observed_at,
+        db.and_(ArhsRecord.observed_at == cur.observed_at, ArhsRecord.created_at < cur.created_at),
+    )
+    prev = (
+        ArhsRecord.query.filter(
+            ArhsRecord.user_id == a.user_id,
+            ArhsRecord.location_id == a.location_id,
+            ArhsRecord.id != cur.id,
+            earlier,
+        )
+        .order_by(ArhsRecord.observed_at.desc(), ArhsRecord.created_at.desc())
+        .first()
+    )
+    if prev is None:
+        return None
+    return {
+        "analysis_id": str(prev.analysis_id),
+        "score": round(prev.score),
+        "category": prev.category.value,
+        "observed_at": prev.observed_at.isoformat(),
+        "delta": round(cur.score) - round(prev.score),
     }
 
 
@@ -108,6 +161,22 @@ def own_analysis(analysis_id: str) -> Analysis:
 @bp.get("/classes")
 def classes():
     return {"classes": CLASS_INFO}
+
+
+@bp.get("/model")
+@login_required
+def model_info():
+    """FR8.3: the active model's test-split metrics (from ml/scripts/evaluate.py), if any."""
+    cfg = current_app.config
+    metrics_path = cfg.get("MODEL_METRICS_PATH") or (
+        str(Path(cfg["MODEL_PATH"]).parent / "metrics_test.json") if cfg.get("MODEL_PATH") else None
+    )
+    metrics = None
+    if cfg["SEGMENTER"] == "model" and metrics_path and Path(metrics_path).exists():
+        raw = json.loads(Path(metrics_path).read_text())
+        metrics = {k: raw.get(k) for k in ("mean_iou", "mean_dice", "pixel_accuracy")}
+    return {"segmenter": cfg["SEGMENTER"], "placeholder": cfg["SEGMENTER"] == "stub",
+            "test_metrics": metrics}  # fmt: skip
 
 
 @bp.get("/locations")
@@ -244,9 +313,15 @@ def analysis_image(analysis_id, role, kind):
     key = getattr(image, IMAGE_KINDS[kind])
     if key is None:
         abort(404)
+    data = storage.get_bytes(key)
+    if kind == "mask_color":
+        with PILImage.open(io.BytesIO(data)) as m:
+            buf = io.BytesIO()
+            PILImage.fromarray(COLOR_LUT[np.asarray(m)]).save(buf, "PNG")
+        return send_file(io.BytesIO(buf.getvalue()), mimetype="image/png")
     mimetype = (
         image.content_type
         if kind == "original"
         else ("image/png" if key.endswith(".png") else "image/jpeg")
     )
-    return send_file(io.BytesIO(storage.get_bytes(key)), mimetype=mimetype)
+    return send_file(io.BytesIO(data), mimetype=mimetype)

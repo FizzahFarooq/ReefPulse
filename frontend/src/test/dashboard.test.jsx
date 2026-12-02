@@ -134,13 +134,54 @@ describe('dashboard (M5)', () => {
 })
 
 describe('analysis status page', () => {
-  it('shows coverage for a completed analysis', async () => {
-    serve({ '/analyses/a1': { analysis: analysis() } })
+  it('shows the M6 results: gauge, label, coverage, details and comparison', async () => {
+    serve({
+      '/analyses/a1': {
+        analysis: analysis({
+          arhs: {
+            score: 72,
+            category: 'healthy',
+            details: {
+              version: 'v',
+              weights: { coral_cover: 0.5 },
+              components: { coral_cover: 0.8 },
+            },
+          },
+          previous: {
+            analysis_id: 'a0',
+            score: 65,
+            category: 'moderate',
+            observed_at: '2024-11-01',
+            delta: 7,
+          },
+        }),
+      },
+    })
     renderAt('/analyses/a1')
-    expect(await screen.findByText('Class coverage')).toBeInTheDocument()
-    expect(screen.getByText('Live coral')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('img', { name: 'ARHS 72 out of 100, Healthy' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Coral composition')).toBeInTheDocument()
     expect(screen.getByText('40.0%')).toBeInTheDocument()
+    expect(screen.getByText(/up 7 points/)).toBeInTheDocument()
+    expect(screen.getByText('(was 65)', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('6 m')).toBeInTheDocument()
     expect(screen.getByText(/placeholder model/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /segmentation viewer/ })).toHaveAttribute(
+      'href',
+      '/analyses/a1/segmentation',
+    )
+  })
+
+  it('says when it is the first analysis at a location', async () => {
+    serve({
+      '/analyses/a1': {
+        analysis: analysis({ arhs: { score: 30, category: 'critical' }, previous: null }),
+      },
+    })
+    renderAt('/analyses/a1')
+    expect(await screen.findByText('Critical', { selector: 'figcaption span' })).toBeInTheDocument()
+    expect(screen.getByText(/First analysis at this location/)).toBeInTheDocument()
   })
 
   it('shows progress while queued', async () => {
@@ -170,5 +211,75 @@ describe('analysis status page', () => {
     serve({})
     renderAt('/analyses/missing')
     expect(await screen.findByText('This analysis does not exist.')).toBeInTheDocument()
+  })
+})
+
+describe('segmentation viewer (M8)', () => {
+  const classes = [
+    { key: 'live_coral', name: 'Live coral', color: '#2ecc71' },
+    { key: 'algae', name: 'Algae', color: '#808e1b' },
+  ]
+  const withUrls = {
+    ...image,
+    urls: { overlay: '/o.jpg', mask_color: '/m.png', original: '/orig.jpg' },
+  }
+
+  it('switches views and shows the legend and placeholder metrics', async () => {
+    serve({
+      '/analyses/a1': { analysis: analysis({ images: [withUrls] }) },
+      '/classes': { classes },
+      '/model': { segmenter: 'stub', placeholder: true, test_metrics: null },
+    })
+    renderAt('/analyses/a1/segmentation')
+    const img = await screen.findByRole('img', { name: /Overlay View of reef.jpg/ })
+    expect(img).toHaveAttribute('src', '/o.jpg')
+    fireEvent.click(screen.getByRole('radio', { name: 'Mask Only' }))
+    expect(screen.getByRole('img', { name: /Mask Only/ })).toHaveAttribute('src', '/m.png')
+    fireEvent.click(screen.getByRole('radio', { name: 'Original' }))
+    expect(screen.getByRole('img', { name: /Original/ })).toHaveAttribute('src', '/orig.jpg')
+    expect(await screen.findByText('Algae')).toBeInTheDocument()
+    expect(await screen.findByText(/placeholder model has no evaluation/)).toBeInTheDocument()
+  })
+
+  it('shows the test-set metrics of a trained model', async () => {
+    serve({
+      '/analyses/a1': {
+        analysis: analysis({ images: [withUrls], model_name: 'baseline (epoch 41)' }),
+      },
+      '/classes': { classes },
+      '/model': {
+        segmenter: 'model',
+        placeholder: false,
+        test_metrics: { mean_iou: 0.634, mean_dice: 0.741, pixel_accuracy: 0.885 },
+      },
+    })
+    renderAt('/analyses/a1/segmentation')
+    expect(await screen.findByText('63.4%')).toBeInTheDocument()
+    expect(screen.getByText('74.1%')).toBeInTheDocument()
+    expect(screen.getByText('88.5%')).toBeInTheDocument()
+  })
+
+  it('offers a T1/T2 selector for pairs', async () => {
+    const t1 = {
+      ...withUrls,
+      role: 't1',
+      file_name: 'before.jpg',
+      urls: { ...withUrls.urls, overlay: '/t1.jpg' },
+    }
+    const t2 = {
+      ...withUrls,
+      role: 't2',
+      file_name: 'after.jpg',
+      urls: { ...withUrls.urls, overlay: '/t2.jpg' },
+    }
+    serve({
+      '/analyses/a1': { analysis: analysis({ mode: 'paired', images: [t1, t2] }) },
+      '/classes': { classes },
+      '/model': { test_metrics: null },
+    })
+    renderAt('/analyses/a1/segmentation')
+    expect(await screen.findByRole('img', { name: /after.jpg/ })).toHaveAttribute('src', '/t2.jpg')
+    fireEvent.click(screen.getByRole('radio', { name: 'T1' }))
+    expect(screen.getByRole('img', { name: /before.jpg/ })).toHaveAttribute('src', '/t1.jpg')
   })
 })

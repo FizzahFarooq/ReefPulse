@@ -20,9 +20,9 @@ from reefpulse_ml.classes import CLASS_COLORS, CLASS_KEYS, NUM_CLASSES
 from reefpulse_ml.preprocessing import color_correct, resize_long_side
 from rq.timeouts import JobTimeoutException
 
-from .. import storage
+from .. import arhs, storage
 from ..extensions import db
-from ..models import Analysis, JobStatus, utcnow
+from ..models import Analysis, AnalysisMode, ArhsRecord, HealthCategory, JobStatus, utcnow
 from .segmenter import get_segmenter
 
 log = logging.getLogger(__name__)
@@ -62,6 +62,9 @@ def _run(analysis_id: str) -> None:
     try:
         segmenter = get_segmenter()
         results = [(image, process_image(analysis, image, segmenter)) for image in analysis.images]
+        score = None
+        if analysis.mode == AnalysisMode.SINGLE:  # pairs get the 4-weight ARHS in Phase 4
+            score = arhs.score_single(results[0][1]["coverage"])
     except Exception as exc:  # noqa: BLE001 - every failure must end as a Failed job
         db.session.rollback()
         _fail(analysis, exc)
@@ -70,6 +73,20 @@ def _run(analysis_id: str) -> None:
     for image, fields in results:  # REL-4: everything in one commit
         for k, v in fields.items():
             setattr(image, k, v)
+    if score is not None:
+        image = results[0][0]
+        db.session.add(
+            ArhsRecord(
+                analysis_id=analysis.id,
+                user_id=analysis.user_id,
+                location_id=analysis.location_id,
+                score=score.score,
+                category=HealthCategory(score.category),
+                formula=analysis.mode,
+                components=score.details,
+                observed_at=image.capture_date,
+            )
+        )
     analysis.model_name = segmenter.name
     analysis.status, analysis.completed_at = JobStatus.COMPLETED, utcnow()
     analysis.error_message = None
@@ -80,6 +97,8 @@ def _run(analysis_id: str) -> None:
 def _fail(analysis: Analysis, exc: Exception) -> None:
     if isinstance(exc, JobTimeoutException):
         message, kind = FAILED_TIMEOUT, "timeout"
+    elif isinstance(exc, arhs.NotEnoughReef):
+        message, kind = str(exc), "not_enough_reef"
     elif isinstance(exc, (OSError, ValueError)) and "image" in str(exc).lower():
         message, kind = FAILED_IMAGE, "bad_image"
     else:

@@ -8,7 +8,7 @@ import pytest
 from conftest import login, register
 from PIL import Image as PILImage
 
-from app import jobs, storage
+from app import jobs
 from app.extensions import db
 from app.models import Analysis, JobStatus, Location, utcnow
 from app.pipeline.run import run_analysis
@@ -23,29 +23,6 @@ def image_bytes(w=640, h=600, fmt="JPEG", seed=0):
     buf = io.BytesIO()
     PILImage.fromarray(arr).save(buf, fmt)
     return buf.getvalue()
-
-
-@pytest.fixture
-def store(monkeypatch):
-    """In-memory MinIO replacement."""
-    objects = {}
-    monkeypatch.setattr(storage, "put_bytes", lambda k, d, ct: objects.__setitem__(k, d))
-    monkeypatch.setattr(storage, "get_bytes", lambda k: objects[k])
-    return objects
-
-
-@pytest.fixture
-def queued(monkeypatch):
-    """Records enqueued analyses instead of talking to Redis."""
-    calls = []
-
-    def fake_enqueue(analysis):
-        calls.append(str(analysis.id))
-        analysis.job_id = f"job-{len(calls)}"
-        return analysis.job_id
-
-    monkeypatch.setattr(jobs, "enqueue", fake_enqueue)
-    return calls
 
 
 def upload_single(client, **overrides):

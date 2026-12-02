@@ -53,6 +53,9 @@ class Config:
     QUEUED_TIMEOUT_S = 1800  # a job waiting this long in the queue is assumed lost
     # "stub" = colour-rule placeholder until the trained model is available (Phase 3)
     SEGMENTER = os.getenv("SEGMENTER", "stub")
+    MODEL_PATH = os.getenv("MODEL_PATH")  # trained checkpoint (best.pt) when SEGMENTER=model
+    # test-split metrics shown on M8 (FR8.3); written by ml/scripts/evaluate.py next to best.pt
+    MODEL_METRICS_PATH = os.getenv("MODEL_METRICS_PATH")
     PROCESSING_LONG_SIDE = 1024  # images are processed at the resolution used in training
 
 

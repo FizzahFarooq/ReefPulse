@@ -9,6 +9,7 @@ import { TrendsPage } from './pages/Placeholders'
 import ProfilePage from './pages/ProfilePage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import SegmentationViewerPage from './pages/SegmentationViewerPage'
 
 export default function App() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/analysis" element={<TrendsPage />} />
           <Route path="/analyses/:id" element={<AnalysisResultPage />} />
+          <Route path="/analyses/:id/segmentation" element={<SegmentationViewerPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>
