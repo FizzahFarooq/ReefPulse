@@ -1,6 +1,6 @@
 # ReefPulse – Progress Tracker
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-02_
 
 ## Current status
 - **Phase 1b** done, committed + pushed (`b7c5a71`).
@@ -8,7 +8,7 @@ _Last updated: 2026-12-01_
 - **Phase 1a** code done; **training ON HOLD** – team uses *free* Colab, which rarely gives a GPU
   (SRS CON-10 assumes Colab Pro). Options: Kaggle (free 30 GPU h/week), Colab Pro, university GPU.
 - **Phase 1b** verified by the team in the browser.
-- **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → **done & tested with the stub, not committed**.
+- **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → **done & tested with the stub, committed + pushed (`6463067`)**.
   Only missing piece: the trained `best.pt` (GPU). Switching = config only (README "Using the trained model").
 - **Next:** Fizzah reviews ARHS weights; then Phase 4 (change detection, M7, 4-weight ARHS).
 
@@ -174,3 +174,7 @@ Passwords live only in the gitignored `.env` files – never copy them here.
   link); M8 viewer `/analyses/:id/segmentation` (Overlay / Mask Only / Original, T1/T2 selector,
   legend, model metrics cards). 19 vitest tests; lint + build ok.
 - Live: two real Coralscapes images at one location → completed, ARHS 97 then 98 ("up 1 point").
+
+### 2026-12-02
+- Re-ran all checks: backend ruff + 86 pytest, frontend lint + 19 vitest, 10 ML tests – all pass.
+- Committed + pushed Phase 3 (`6463067`).
