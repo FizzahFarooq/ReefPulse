@@ -1,25 +1,25 @@
 # ReefPulse – Progress Tracker
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-04_
 
 ## Current status
 - **Phase 1b** done, committed + pushed (`b7c5a71`).
 - **Phase 2** (upload → MinIO → RQ → stub segmentation → status/results) → done, committed `658bd53` (not pushed).
 - **Phase 1a** code done; **training ON HOLD** – team uses *free* Colab, which rarely gives a GPU
-  (SRS CON-10 assumes Colab Pro). Options: Kaggle (free 30 GPU h/week), Colab Pro, university GPU.
+  (SRS CON-10 assumes Colab Pro). **Now trying Kaggle** with `ml/notebooks/02_train_kaggle.ipynb` (free 30 GPU h/week).
 - **Phase 1b** verified by the team in the browser.
-- **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → **done & tested with the stub, committed + pushed (`6463067`)**.
-  Only missing piece: the trained `best.pt` (GPU). Switching = config only (README "Using the trained model").
+- **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → done, committed + pushed (`6463067`).
+- **Phase 1a** → **trained on Kaggle (test mIoU 0.634, Dice 0.761, PixAcc 0.828)**; real model now runs in the app.
 - **Next:** Fizzah reviews ARHS weights; then Phase 4 (change detection, M7, 4-weight ARHS).
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
 |---|---|---|---|---|
 | 0 | Environment setup | – | both | ✅ done |
-| 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ⏸ code ready, training on hold (no GPU) |
+| 1a | Dataset + baseline model (Coralscapes → 6 classes, preprocessing, splits, Colab training) | M2 (dataset part), M3 | Eman | ✅ trained (pixel acc 0.83 < 0.85 target → Phase 6) |
 | 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done |
 | 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ✅ done |
-| 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ✅ done with stub (model file pending) |
+| 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ✅ done, real model running |
 | 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | ⏳ |
 | 5 | Suggestion engine (YAML rules), trends M9, PDF reports + share links M10 | M9, M7 | both | ⏳ |
 | 6 | Evaluation: ablations, metrics, ARHS expert validation, sensitivity, suggestion rating | M6, M5 FE-5/6 | Fizzah | ⏳ (runs alongside 3–5) |
@@ -71,9 +71,8 @@ _Last updated: 2026-12-02_
   preprocessing + model code.
 
 ## Open issues / to verify
-- [ ] Push `658bd53` (Phase 2) + `f69e7d1` (Colab notebook fixes, not yet verified on a GPU run).
-- [ ] Colab: "no backend with GPU available" – check compute units / try other GPU types; fallback =
-      Kaggle notebook (free T4/P100, 30 h/week) – not built yet.
+- [ ] Colab: "no backend with GPU available" → team moved to Kaggle. `02_train_kaggle.ipynb` written
+      (not yet run on Kaggle; not committed). Use GPU T4 x2 (P100 likely unsupported by current torch).
 - [ ] SEC-8: if MinIO is down during account deletion, files are only logged as failed → add a
       retry/cleanup job (Phase 7). SEC-10: add a purge job for audit_events older than 90 days (Phase 7).
 - [ ] Behind nginx (Phase 7): add ProxyFix so audit IPs / rate limits use the real client IP;
@@ -84,7 +83,12 @@ _Last updated: 2026-12-02_
 - [x] Dataset decided: **CoralscapesV2** (`josauder/coralscapesV2`, 2433 imgs, 95 cls). Verified V2
       masks are single-channel ids, all mapped. V1 still available via `--version v1`.
 - [ ] **Update SRS/Scope wording**: "Coralscapes" → "CoralscapesV2" (CON-9, PER-10, Module 2/3), cite V2.
-- [ ] First full Colab run of `01_train_baseline.ipynb`; record test mIoU/Dice/PixelAcc here (PER-10 targets 0.60/0.70/0.85).
+- [x] First full training run (Kaggle, T4, 60 epochs, ~95 s/epoch, ~1.8 h total). **Test: mIoU 0.634 ✓, Dice 0.761 ✓,
+      Pixel Acc 0.828 ✗ (target 0.85).** Best val mIoU 0.578 (epoch 59, still rising at the end).
+- [ ] Pixel accuracy below PER-10 target; weakest classes dead coral (val IoU 0.34) + algae (0.36).
+      Ideas for Phase 6: more epochs (val still improving), larger crops, test-time augmentation, focal loss.
+- [x] Installed `best.pt` + `metrics_test.json` in `ml/checkpoints/baseline_mitb2_unetpp/` (gitignored), `SEGMENTER=model` – app tested end-to-end.
+- [ ] Share `best.pt` with Fizzah (not in git, 108 MB) – e.g. Google Drive / Kaggle dataset.
 - [ ] Bleached coral is rare (~1% of pixels in sample → class weight ≈16). Watch its IoU; options if
       low: focal loss, oversampling images containing bleaching, higher-res crops.
 - [ ] ~25–30% of Coralscapes pixels are unlabelled (ignored in training) – expected, mention in report.
@@ -178,3 +182,32 @@ Passwords live only in the gitignored `.env` files – never copy them here.
 ### 2026-12-02
 - Re-ran all checks: backend ruff + 86 pytest, frontend lint + 19 vitest, 10 ML tests – all pass.
 - Committed + pushed Phase 3 (`6463067`).
+
+### 2026-12-03
+- Explained how to run the app locally to view Phases 1b–3 (Docker → backend + `db upgrade` → dev worker → frontend).
+- Kaggle: Colab notebook failed there (`drive.mount` → NotImplementedError: no Google Drive / Colab
+  secrets on Kaggle). Wrote **`ml/notebooks/02_train_kaggle.ipynb`**: Kaggle secrets (`GH_TOKEN`,
+  optional `WANDB_API_KEY`), repo + data in `/kaggle/temp`, checkpoints in `/kaggle/working` (kept as
+  Output on "Save & Run All"), GPU arch check, resume by attaching a previous version's output as input.
+  Code cells syntax-checked locally; not run on Kaggle yet.
+- Kaggle run 1: `get_secret` failed with "Temporary failure in name resolution" = notebook Internet was
+  Off (the cell misreported it as a missing secret). Notebook now checks internet in cell 1 and tells
+  apart "no internet" vs "secret missing"; short tracebacks (`from None`).
+- Kaggle run 2 (interactive session): trained to **epoch 38/60**, then stopped (internet disconnect).
+  Resume = re-run all cells (data prep skipped, `train.py` resumes from `last.pt`) if the session is
+  still alive; otherwise upload saved `last.pt` + `best.pt` as a Kaggle Dataset and attach it. Resume
+  cell now finds `last.pt` anywhere under `/kaggle/input` (works for uploaded datasets too).
+
+### 2026-12-04
+- **Kaggle commit run finished** (60 epochs, ~1.8 h on T4). Val (epoch 59): mIoU 0.578, Dice 0.716, PixAcc 0.820;
+  per-class val IoU live 0.68, bleached 0.56, dead 0.34, algae 0.36, substrate 0.72, others 0.81.
+  **Test: mIoU 0.6344, Dice 0.7608, Pixel Acc 0.8279** (2 of 3 PER-10 targets met). Output: best.pt 108 MB,
+  last.pt 322 MB, metrics_test.json. Kaggle UI showed an odd "running 404470s" after the log ended (display glitch).
+- Browser saved the Kaggle outputs as `best.zip`/`last.zip`/`metrics_test.txt` (a .pt *is* a zip archive);
+  verified they were the raw checkpoints and moved/renamed them to `ml/checkpoints/baseline_mitb2_unetpp/`.
+- Local check on 8 sample val images: pixel acc 0.927, model loads in ~2 s, ~4 s per 512×1024 image on CPU.
+- **Switched the app to the real model:** `backend/.env` → `SEGMENTER=model`, `MODEL_PATH=../ml/checkpoints/...`;
+  installed CPU torch 2.15.0 + smp 0.6.0 + timm 1.0.31 into `backend/venv` (same versions as `ml/venv`);
+  restarted backend + dev worker. E2E (temp account, deleted after): `/api/model` → placeholder false + test
+  metrics; 2 uploads completed (22 s first incl. model load, 6 s second), ARHS moderate/critical, overlays
+  look correct (bleached/live/dead outlined well).
