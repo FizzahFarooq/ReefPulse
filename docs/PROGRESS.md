@@ -10,7 +10,10 @@ _Last updated: 2026-12-04_
 - **Phase 1b** verified by the team in the browser.
 - **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → done, committed + pushed (`6463067`).
 - **Phase 1a** → **trained on Kaggle (test mIoU 0.634, Dice 0.761, PixAcc 0.828)**; real model now runs in the app.
-- **Next:** Fizzah reviews ARHS weights; then Phase 4 (change detection, M7, 4-weight ARHS).
+- **Phase 4** (change detection) → **in progress**: alignment + change detection + 4-weight ARHS in the
+  worker, M7 screen, synthetic pairs + evaluation script done & tested (not committed). Still open:
+  full synthetic evaluation on Kaggle (GPU), real NEOM/Thuwal pairs (FE-7, PER-11b), PDF/suggestions (Phase 5).
+- **Next:** run step 8 of the Kaggle notebook → `change_metrics_synthetic*.json`; source the real pairs.
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
@@ -20,12 +23,33 @@ _Last updated: 2026-12-04_
 | 1b | DB schema + migrations, full auth (register/login/logout/reset/profile/delete), screens M1–M4 | M8 FE-1, M1 | Fizzah | ✅ done |
 | 2 | Upload → validate → MinIO → RQ job → status, with a **stub model**; dashboard M5 + recent uploads | M2, M8 | both | ✅ done |
 | 3 | Real model in worker, overlays + coverage, ARHS 3-weight, screens M6/M8 | M3, M5 | both | ✅ done, real model running |
-| 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | ⏳ |
+| 4 | Synthetic pairs, T2→T1 alignment, change detection, ARHS 4-weight, screen M7, real-pair test set | M4, M2 FE-7 | Eman (+Fizzah ARHS) | 🔄 core + M7 done; evaluation + real pairs open |
 | 5 | Suggestion engine (YAML rules), trends M9, PDF reports + share links M10 | M9, M7 | both | ⏳ |
 | 6 | Evaluation: ablations, metrics, ARHS expert validation, sensitivity, suggestion rating | M6, M5 FE-5/6 | Fizzah | ⏳ (runs alongside 3–5) |
 | 7 | Hardening: timeouts/recovery (REL-7/9), backups, security tests, nginx HTTPS, perf checks, final docs | – | both | ⏳ |
 
 ## Decisions made
+- **Phase 4 change detection (Module 4):** code in `reefpulse_ml/change.py` (shared by worker + evaluation).
+  - Alignment (FR5.13, SI-5.3): SIFT on CLAHE grey + ratio test 0.75 + RANSAC homography (5 px). Reliable
+    only if ≥25 inliers, inlier ratio ≥20%, area scale 0.5–2×, small perspective terms, overlap ≥50%;
+    otherwise the job fails with "…taken from a similar viewpoint". T2 is warped into T1's frame and
+    **segmented after warping**; pixels outside the overlap = no data (255), not counted anywhere.
+  - Change classes exactly as FR7.9. Transitions the SRS does not list (dead→live, bleached→algae/
+    substrate/others, anything→dead from non-coral …) are **stable** per the rule's last sentence – team to confirm.
+  - Change Rate = degraded + recovered + new growth (FR7.5 business rule; FR7.4's "pixels whose class
+    changed" contradicts it – SRS wording to fix). Net change = recovered − degraded. Percentages are of the
+    **compared area** (= whole image unless the camera moved; the UI says so when <99.5%).
+  - ARHS paired R component uses a **signed** change (Change Rate has no direction):
+    (recovered + new growth − degraded) ÷ (coral at T1 + new growth) ∈ [−1, 1]; R = (1+x)/2. Score is
+    computed on aligned T2 coverage, dated T2 (trends). For Fizzah to review with the weights.
+  - Heatmap: T1 in dimmed grey (stable = neutral), red degraded, green recovered, blue new growth.
+  - Synthetic pairs (FE-1/2, `reefpulse_ml/synthetic.py`): whole live-coral components (20–70% of live coral)
+    bleached in HSV (S → 0–10%, V lifted 65–90% towards white, tinted with the scene's 99.5th-percentile
+    "white" = water cast); 30% reversed = recovery pairs. GT exact; unlabelled pixels = stable.
+    Colour checked against real bleached coral in the same photos.
+  - Evaluation (FE-8): `ml/scripts/evaluate_change.py` → Change Accuracy (4-class pixel acc) + Cohen's Kappa,
+    `change_metrics_synthetic[_motion].json` next to best.pt; `/api/model` shows them labelled "Synthetic"
+    / "Real (Red Sea)" (FR7.7). `--camera-motion` adds a random small camera move + the alignment step.
 - **ARHS v0.1 (provisional, Phase 3):** benthos-only (excludes "others"). C = min(live/benthos ÷ 0.5, 1),
   H = live/(live+bleached+dead) (bleached AND dead lower it – first version used only bleaching and a
   test showed dead-coral reefs scored too high), A = 1 − algae/benthos. Single = 0.5C+0.3H+0.2A;
@@ -88,13 +112,18 @@ _Last updated: 2026-12-04_
 - [ ] Pixel accuracy below PER-10 target; weakest classes dead coral (val IoU 0.34) + algae (0.36).
       Ideas for Phase 6: more epochs (val still improving), larger crops, test-time augmentation, focal loss.
 - [x] Installed `best.pt` + `metrics_test.json` in `ml/checkpoints/baseline_mitb2_unetpp/` (gitignored), `SEGMENTER=model` – app tested end-to-end.
-- [ ] Share `best.pt` with Fizzah (not in git, 108 MB) – e.g. Google Drive / Kaggle dataset.
 - [ ] Bleached coral is rare (~1% of pixels in sample → class weight ≈16). Watch its IoU; options if
       low: focal loss, oversampling images containing bleaching, higher-res crops.
 - [ ] ~25–30% of Coralscapes pixels are unlabelled (ignored in training) – expected, mention in report.
 - [x] ARHS uses the reef floor only (excludes "others") – implemented; coverage shown to users still sums to 100% of the image (FR6.4).
 - [ ] **Fizzah: confirm/adjust ARHS v0.1 weights** in `backend/app/arhs.py` (single 0.5/0.3/0.2, paired
       0.4/0.25/0.15/0.2, CORAL_REFERENCE 0.5, MIN_BENTHIC 5%) → calibrate vs experts (PER-13), ±10% sensitivity (PER-14).
+- [ ] Run Kaggle step 8 (attach previous output → training is skipped) → copy `change_metrics_synthetic*.json`
+      to `ml/checkpoints/baseline_mitb2_unetpp/`. If Kappa < 0.65 (PER-11a): try ignoring low-confidence
+      pixels / removing tiny change specks (morphological opening) – compare as an ablation (Phase 6).
+- [ ] FE-7 / PER-11b: source NEOM_bleaching + Thuwal_Bleaching, select ≥30 + ≥20 verified aligned pairs,
+      write a real-pair evaluation (needs a GT definition for real pairs – manual labels?).
+- [ ] SRS: FR7.4 vs FR7.5 Change Rate definitions conflict; unlisted coral transitions → stable (confirm).
 - [ ] Docs inconsistencies: Scope work-division module numbers ≠ module list; React 18 vs 19; CON-18 says ≥12 expert raters vs PER-13 says ≥2.
 - [x] Pushed to GitHub. Check the first CI run on the repo's Actions tab.
 
@@ -211,3 +240,25 @@ Passwords live only in the gitignored `.env` files – never copy them here.
   restarted backend + dev worker. E2E (temp account, deleted after): `/api/model` → placeholder false + test
   metrics; 2 uploads completed (22 s first incl. model load, 6 s second), ARHS moderate/critical, overlays
   look correct (bleached/live/dead outlined well).
+- Committed + pushed Kaggle notebook + tracker (`a83b37a`). Background backend/worker were stopped by
+  Claude Code (low system memory) – start them in your own terminals; torch worker needs more RAM than the stub.
+- **Phase 4 started.** ML: `change.py` (align, classify_change, change_stats, render_heatmap),
+  `synthetic.py` (pairs with exact GT), `scripts/evaluate_change.py`; 22 new ML tests (rules table,
+  stats, alignment recovers a known rotation/shift, rejects unrelated/featureless images, synthetic GT).
+  Backend: worker routes pairs through align → segment → change → 4-weight ARHS (one commit, REL-4);
+  alignment failure = clear Failed message; `change` block in analysis JSON; `GET /api/analyses/<id>/change-map`;
+  `aligned` image kind; `/api/model` → `change_metrics`. TestConfig forces the stub segmenter (tests were
+  picking up SEGMENTER=model from `.env`). 89 backend tests. Frontend: **M7** (T1 | aligned T2 side by side
+  with dates + segmentation toggle, heatmap + legend, area cards, change rate + arrow, ARHS gauge,
+  main transitions + full matrix, model change metrics with pair-type labels, link to M8); 21 vitest tests.
+- Real-model check on a real photo + simulated bleaching + moved camera: 3268 inliers, 0.13 px error, 96% overlap.
+- Mini synthetic evaluation on the 5 usable local sample images (not meaningful, too few): change acc 0.95,
+  kappa 0.29, degraded recall 0.59 (was 0.26 before improving the bleaching colour). Main error source =
+  segmentation noise between T1 and T2 (false changes in stable areas) and missed coral at T1.
+  Kaggle notebook step 8 runs the full test-split evaluation (static + camera motion).
+- Note: full ML pytest took 85 min while RAM was short (the 22 new tests take 1.5 s).
+
+### 2026-12-10
+- Committed + pushed Phase 4 core (change detection, 4-weight ARHS, M7 screen, Kaggle step 8). Lint clean.
+  Next: run Kaggle notebook step 8 (attach previous output, Save & Run All) → copy
+  `change_metrics_synthetic*.json` into `ml/checkpoints/baseline_mitb2_unetpp/`.

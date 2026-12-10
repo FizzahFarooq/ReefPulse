@@ -283,3 +283,85 @@ describe('segmentation viewer (M8)', () => {
     expect(screen.getByRole('img', { name: /before.jpg/ })).toHaveAttribute('src', '/t1.jpg')
   })
 })
+
+describe('temporal change view (M7)', () => {
+  const pairImage = (role, date) => ({
+    ...image,
+    role,
+    file_name: `${role}.jpg`,
+    capture_date: date,
+    urls: { overlay: `/${role}-o.jpg`, preprocessed: `/${role}-p.jpg`, aligned: `/${role}-a.jpg` },
+  })
+  const legend = [
+    { key: 'stable', name: 'Stable', color: '#64748b' },
+    { key: 'degraded', name: 'Degraded', color: '#e74c3c' },
+    { key: 'recovered', name: 'Recovered', color: '#2ecc71' },
+    { key: 'new_growth', name: 'New growth', color: '#3498db' },
+  ]
+  const keys = ['live_coral', 'bleached_coral', 'dead_coral', 'algae', 'substrate', 'others']
+  const change = {
+    heatmap_url: '/api/analyses/a1/change-map',
+    legend,
+    area_percent: { stable: 80, degraded: 12.5, recovered: 3, new_growth: 4.5 },
+    change_rate: 20,
+    net_change: -9.5,
+    direction: 'decline',
+    main_transitions: [
+      {
+        from: 'live_coral',
+        to: 'bleached_coral',
+        from_name: 'Live coral',
+        to_name: 'Bleached coral',
+        percent: 10.2,
+      },
+    ],
+    transition_matrix: { classes: keys, percent: keys.map(() => keys.map(() => 1)) },
+    compared_area_percent: 92,
+    alignment: { inliers: 300, inlier_ratio: 0.6, overlap: 0.92 },
+  }
+  const pair = analysis({
+    mode: 'paired',
+    model_name: 'baseline_mitb2_unetpp (epoch 59)',
+    images: [pairImage('t1', '2024-01-10'), pairImage('t2', '2025-01-10')],
+    arhs: { score: 55, category: 'moderate' },
+    previous: null,
+    change,
+  })
+
+  it('shows images, heatmap, area cards, change rate, transitions and ARHS', async () => {
+    serve({ '/analyses/a1': { analysis: pair }, '/classes': { classes: [] }, '/model': {} })
+    renderAt('/analyses/a1')
+    expect(await screen.findByText('T1 and T2 side by side')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /T2 – later/ })).toHaveAttribute('src', '/t2-a.jpg')
+    expect(screen.getByRole('img', { name: /Change heatmap/ })).toHaveAttribute(
+      'src',
+      '/api/analyses/a1/change-map',
+    )
+    expect(screen.getByText('12.5%')).toBeInTheDocument() // degraded card (FR7.3)
+    expect(screen.getByText('20.0%')).toBeInTheDocument() // change rate (FR7.4)
+    expect(screen.getByText(/Net decline/)).toHaveTextContent('-9.5%')
+    expect(screen.getByText('10.2%')).toBeInTheDocument() // main transition (FR7.5)
+    expect(screen.getByRole('img', { name: 'ARHS 55 out of 100, Moderate' })).toBeInTheDocument()
+    expect(screen.getByText(/92% of the scene/)).toBeInTheDocument()
+    expect(screen.getByText(/not been evaluated yet/)).toBeInTheDocument()
+    expect(screen.queryByText(/placeholder model/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Show segmentation'))
+    expect(screen.getByRole('img', { name: /T2 – later/ })).toHaveAttribute('src', '/t2-o.jpg')
+  })
+
+  it('labels change metrics by the type of pairs (FR7.7)', async () => {
+    serve({
+      '/analyses/a1': { analysis: pair },
+      '/classes': { classes: [] },
+      '/model': {
+        change_metrics: {
+          synthetic: { label: 'Synthetic', pairs: 300, change_accuracy: 0.93, kappa: 0.71 },
+        },
+      },
+    })
+    renderAt('/analyses/a1')
+    expect(await screen.findByText(/Synthetic pairs · 300 pairs/)).toBeInTheDocument()
+    expect(screen.getByText('0.93')).toBeInTheDocument()
+    expect(screen.getByText('0.71')).toBeInTheDocument()
+  })
+})

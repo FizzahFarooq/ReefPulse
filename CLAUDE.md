@@ -45,15 +45,21 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **Coralscapes
 - ML (from repo root, venv `ml/venv`, CPU): `ml/venv/Scripts/python -m pytest ml`;
   `cd ml && venv/Scripts/ruff check .`; data sample: `ml/venv/Scripts/python ml/scripts/prepare_coralscapes.py --splits train validation --limit 12 --out ml/data/coralscapes_v2_6c_sample`;
   smoke train: `ml/venv/Scripts/python ml/scripts/train.py --config ml/configs/baseline_mitb2_unetpp.yaml --data-root ml/data/coralscapes_v2_6c_sample --smoke`
-- Real training happens on Colab via `ml/notebooks/01_train_baseline.ipynb`.
+- Real training happens on Kaggle (free GPU) via `ml/notebooks/02_train_kaggle.ipynb` (Colab version: 01).
 
 ## Backend layout
 - `app/models.py` – whole schema; `app/auth/` – Module 1 (routes, schemas, security); `app/storage.py` – MinIO.
 - `app/analyses/` – uploads + validation + job/image endpoints; `app/jobs.py` – RQ queue + stale-job
   expiry; `app/pipeline/` – worker job (`run.py`) and segmenters (`segmenter.py`: `stub` | `model`
-  via `MODEL_PATH`, wraps `reefpulse_ml.inference.Predictor`). `app/arhs.py` – ARHS formulas
+  via `MODEL_PATH`, wraps `reefpulse_ml.inference.Predictor`; tests always use `stub`). Pairs: `process_pair`
+  uses `reefpulse_ml.change` (align T2→T1, change map/stats, heatmap). `app/arhs.py` – ARHS formulas
   (PROVISIONAL weights, version stored with every record).
-- MinIO keys: `users/<uid>/analyses/<analysis id>/<single|t1|t2>/{original.*,thumbnail.jpg,preprocessed.jpg,mask.png,overlay.jpg}`.
+- MinIO keys: `users/<uid>/analyses/<analysis id>/<single|t1|t2>/{original.*,thumbnail.jpg,preprocessed.jpg,mask.png,overlay.jpg}`;
+  pairs also `t2/aligned.jpg` and `change/{heatmap.png,change.png}` (T2 mask/overlay are in T1's frame).
+- ML Module 4: `ml/src/reefpulse_ml/{change.py,synthetic.py}`, `ml/scripts/evaluate_change.py` (synthetic
+  Change Accuracy/Kappa → `change_metrics_synthetic*.json` next to best.pt, shown via `/api/model`).
+- Trained model lives in `ml/checkpoints/baseline_mitb2_unetpp/` (gitignored); Kaggle notebook
+  `ml/notebooks/02_train_kaggle.ipynb` (Colab one = 01). Backend venv has CPU torch for `SEGMENTER=model`.
 - Docker build context is the repo root (images also copy `ml/`); see root `.dockerignore`.
 - Frontend: dark theme (slate-950 + teal accent, UI-1); class colours always come from the API (`/api/classes`, coverage).
 - API errors: `{message, errors: {field: [msg]}}` (400) – frontend `applyFieldErrors` shows them beside fields.

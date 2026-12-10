@@ -92,7 +92,7 @@ def test_paired_formula_rewards_recovery_and_penalises_decline():
     up, flat, down = (arhs.score_paired(t2, r).score for r in (1.0, 0.0, -1.0))
     assert up > flat > down
     assert up - down == pytest.approx(100 * arhs.WEIGHTS_PAIRED["change"])
-    assert arhs.score_paired(t2, 5.0).score == up  # change rate is clamped to [-1, 1]
+    assert arhs.score_paired(t2, 5.0).score == up  # signed change is clamped to [-1, 1]
 
 
 # --- pipeline + API ----------------------------------------------------------------------------
@@ -171,7 +171,8 @@ def test_mask_color_view(user_client, store, queued):  # FR8.1
 
 def test_model_info_for_stub(user_client):
     res = user_client.get("/api/model").json
-    assert res == {"segmenter": "stub", "placeholder": True, "test_metrics": None}
+    assert res == {"segmenter": "stub", "placeholder": True, "test_metrics": None,
+                   "change_metrics": None}  # fmt: skip
 
 
 def test_model_info_reads_evaluation_metrics(user_client, app, tmp_path):
@@ -182,11 +183,26 @@ def test_model_info_reads_evaluation_metrics(user_client, app, tmp_path):
     res = user_client.get("/api/model").json
     assert res["placeholder"] is False
     assert res["test_metrics"] == {"mean_iou": 0.63, "mean_dice": 0.74, "pixel_accuracy": 0.88}
+    assert res["change_metrics"] is None
 
 
-def test_pairs_have_no_arhs_until_change_detection(user_client, store, queued):
+def test_model_info_labels_change_metrics_by_pair_type(user_client, app, tmp_path):  # FR7.7
+    (tmp_path / "metrics_test.json").write_text('{"mean_iou": 0.6}')
+    (tmp_path / "change_metrics_synthetic.json").write_text(
+        '{"pairs": 400, "change_accuracy": 0.91, "kappa": 0.72}'
+    )
+    app.config.update(SEGMENTER="model", MODEL_PATH=str(tmp_path / "best.pt"))
+    cm = user_client.get("/api/model").json["change_metrics"]
+    assert cm == {"synthetic": {"label": "Synthetic", "pairs": 400, "change_accuracy": 0.91,
+                                "kappa": 0.72}}  # fmt: skip
+
+
+def test_pairs_get_the_four_weight_arhs_dated_t2(user_client, store, queued):  # FR7.6
     analysis_id = upload_pair(user_client).json["analysis"]["id"]
     run_analysis(analysis_id)
     a = user_client.get(f"/api/analyses/{analysis_id}").json["analysis"]
-    assert a["status"] == "completed" and a["arhs"] is None
+    assert a["status"] == "completed"
+    assert a["arhs"]["details"]["weights"] == arhs.WEIGHTS_PAIRED
+    rec = ArhsRecord.query.filter_by(analysis_id=uuid.UUID(analysis_id)).one()
+    assert rec.observed_at.isoformat() == "2025-06-01"  # trends use the T2 date
     assert {i["role"] for i in a["images"]} == {ImageRole.T1.value, ImageRole.T2.value}

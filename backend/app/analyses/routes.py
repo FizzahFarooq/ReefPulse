@@ -4,7 +4,9 @@ POST /api/analyses                         upload (multipart) -> 202 + analysis,
 GET  /api/analyses?limit=6                 newest first, own uploads only (FR5.10, FR5.12)
 GET  /api/analyses/<id>                    status + results (polled by the UI, FR5.8)
 POST /api/analyses/<id>/retry              resubmit a failed job, same images + metadata (REL-10)
-GET  /api/analyses/<id>/images/<role>/<kind>   original | preprocessed | overlay | mask | thumbnail
+GET  /api/analyses/<id>/images/<role>/<kind>   original | preprocessed | aligned | overlay | mask
+                                           | mask_color | thumbnail
+GET  /api/analyses/<id>/change-map         change heatmap of a pair (FR7.2)
 GET  /api/locations                        the user's previous locations (FR5.5)
 GET  /api/classes                          class names + colours (UI-4)
 
@@ -22,6 +24,7 @@ from flask import Blueprint, abort, current_app, request, send_file
 from flask_login import current_user, login_required
 from PIL import Image as PILImage
 from PIL import ImageOps
+from reefpulse_ml.change import CHANGE_CLASSES
 from reefpulse_ml.classes import CLASSES
 
 from .. import jobs, storage
@@ -43,6 +46,7 @@ bp = Blueprint("analyses", __name__, url_prefix="/api")
 IMAGE_KINDS = {
     "original": "original_key",
     "preprocessed": "preprocessed_key",
+    "aligned": "aligned_key",  # T2 warped onto T1 (pairs only)
     "overlay": "overlay_key",
     "mask": "mask_key",  # class ids 0..5 (grey levels) - for downloads / evaluation
     "mask_color": "mask_key",  # same mask drawn in the class colours (M8 "Mask only")
@@ -51,6 +55,10 @@ IMAGE_KINDS = {
 CLASS_INFO = [
     {"id": i, "key": k, "name": n, "color": "#{:02x}{:02x}{:02x}".format(*c)}
     for i, k, n, c in CLASSES
+]
+CHANGE_INFO = [
+    {"id": i, "key": k, "name": n, "color": "#{:02x}{:02x}{:02x}".format(*c)}
+    for i, k, n, c in CHANGE_CLASSES
 ]
 COLOR_LUT = np.zeros((256, 3), dtype=np.uint8)
 COLOR_LUT[: len(CLASSES)] = [c for *_, c in CLASSES]
@@ -101,6 +109,26 @@ def analysis_dict(a: Analysis, full: bool = False) -> dict:
         "arhs": arhs_dict(a.arhs, full),
         "images": [image_dict(a, i, full) for i in images],
         **({"previous": previous_score(a)} if full else {}),
+        **({"change": change_dict(a)} if full and a.mode == AnalysisMode.PAIRED else {}),
+    }
+
+
+def change_dict(a: Analysis) -> dict | None:
+    """Module 4 results of a pair (FR7.2-FR7.5); None until the job has completed."""
+    if not a.change_stats:
+        return None
+    st = a.change_stats
+    return {
+        "heatmap_url": f"/api/analyses/{a.id}/change-map" if a.change_map_key else None,
+        "legend": CHANGE_INFO,
+        "area_percent": st["area_percent"],
+        "change_rate": st["change_rate"],
+        "net_change": st["net_change"],
+        "direction": st["direction"],
+        "main_transitions": st["main_transitions"],
+        "transition_matrix": st["transition_matrix"],
+        "compared_area_percent": st["compared_area_percent"],
+        "alignment": {k: st["alignment"].get(k) for k in ("inliers", "inlier_ratio", "overlap")},
     }
 
 
@@ -171,12 +199,20 @@ def model_info():
     metrics_path = cfg.get("MODEL_METRICS_PATH") or (
         str(Path(cfg["MODEL_PATH"]).parent / "metrics_test.json") if cfg.get("MODEL_PATH") else None
     )
-    metrics = None
+    metrics, change = None, {}
     if cfg["SEGMENTER"] == "model" and metrics_path and Path(metrics_path).exists():
         raw = json.loads(Path(metrics_path).read_text())
         metrics = {k: raw.get(k) for k in ("mean_iou", "mean_dice", "pixel_accuracy")}
+        # FR7.7 / CON-17: change metrics, always labelled with the type of pairs they come from
+        for kind, label in (("synthetic", "Synthetic"), ("real", "Real (Red Sea)")):
+            f = Path(metrics_path).parent / f"change_metrics_{kind}.json"
+            if f.exists():
+                raw = json.loads(f.read_text())
+                change[kind] = {"label": label, "pairs": raw.get("pairs"),
+                                "change_accuracy": raw.get("change_accuracy"),
+                                "kappa": raw.get("kappa")}  # fmt: skip
     return {"segmenter": cfg["SEGMENTER"], "placeholder": cfg["SEGMENTER"] == "stub",
-            "test_metrics": metrics}  # fmt: skip
+            "test_metrics": metrics, "change_metrics": change or None}  # fmt: skip
 
 
 @bp.get("/locations")
@@ -325,3 +361,12 @@ def analysis_image(analysis_id, role, kind):
         else ("image/png" if key.endswith(".png") else "image/jpeg")
     )
     return send_file(io.BytesIO(data), mimetype=mimetype)
+
+
+@bp.get("/analyses/<analysis_id>/change-map")
+@login_required
+def change_map(analysis_id):
+    a = own_analysis(analysis_id)
+    if not a.change_map_key:
+        abort(404)
+    return send_file(io.BytesIO(storage.get_bytes(a.change_map_key)), mimetype="image/png")

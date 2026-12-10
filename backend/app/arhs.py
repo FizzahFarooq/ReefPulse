@@ -11,7 +11,11 @@ of open water is not penalised for it.
     H  healthy coral  = live / (live + bleached + dead) - bleached AND dead coral lower it
                         (0 if there is no coral at all)
     A  low algae      = 1 − algae share of benthos
-    R  change         = (1 + change_rate) / 2, change_rate in [−1, 1] (Phase 4)
+    R  change         = (1 + signed_change) / 2, signed_change in [−1, 1] from change detection:
+                        (recovered + new growth − degraded) ÷ (coral at T1 + new growth),
+                        so −1 = all coral at T1 degraded, +1 = all of it recovered / grew.
+                        (The displayed Change Rate % of FR7.4 has no direction, so it cannot be
+                        used directly: recovery would lower the score.)
 
 Category: Healthy 70–100, Moderate 40–69, Critical 0–39, decided on the whole-number score
 that is displayed, so label and number always agree.
@@ -104,9 +108,9 @@ def score_single(coverage: dict[str, float]) -> ArhsResult:
     return _combine(comp, WEIGHTS_SINGLE, ind, "single (3 weights)")
 
 
-def score_paired(coverage_t2: dict[str, float], change_rate: float) -> ArhsResult:
-    """change_rate in [-1, 1]: −1 = all coral degraded, +1 = full recovery (defined in Phase 4)."""
+def score_paired(coverage_t2: dict[str, float], signed_change: float) -> ArhsResult:
+    """Coverage of the aligned T2 + signed change in [-1, 1] (change_stats()["arhs_change"])."""
     comp, ind = components(coverage_t2)
-    comp["change"] = (1 + max(-1.0, min(1.0, change_rate))) / 2
-    ind["change_rate"] = change_rate
+    comp["change"] = (1 + max(-1.0, min(1.0, signed_change))) / 2
+    ind["signed_change"] = signed_change
     return _combine(comp, WEIGHTS_PAIRED, ind, "paired (4 weights)")

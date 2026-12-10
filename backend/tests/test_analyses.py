@@ -16,10 +16,12 @@ from app.pipeline.run import run_analysis
 TODAY = date.today().isoformat()
 
 
-def image_bytes(w=640, h=600, fmt="JPEG", seed=0):
+def image_bytes(w=640, h=600, fmt="JPEG", seed=0, shift=(0, 0)):
+    """Noise image with "water" on top; `shift` moves the scene (T2 of the same spot)."""
     rng = np.random.default_rng(seed)
     arr = rng.integers(0, 255, (h, w, 3), dtype=np.uint8)
     arr[: h // 2] = (40, 90, 200)  # some "water" so the stub finds more than one class
+    arr = np.roll(arr, shift, axis=(0, 1))
     buf = io.BytesIO()
     PILImage.fromarray(arr).save(buf, fmt)
     return buf.getvalue()
@@ -38,7 +40,7 @@ def upload_single(client, **overrides):
     return client.post("/api/analyses", data=data, content_type="multipart/form-data")
 
 
-def upload_pair(client, d1="2025-01-01", d2="2025-06-01"):
+def upload_pair(client, d1="2025-01-01", d2="2025-06-01", t2_seed=1):
     return client.post(
         "/api/analyses",
         data={
@@ -47,7 +49,11 @@ def upload_pair(client, d1="2025-01-01", d2="2025-06-01"):
             "capture_date_t1": d1,
             "capture_date_t2": d2,
             "image_t1": (io.BytesIO(image_bytes(seed=1)), "t1.jpg"),
-            "image_t2": (io.BytesIO(image_bytes(fmt="PNG", seed=2)), "t2.png"),
+            # same scene, camera moved a little (seed 1) - or an unrelated image (other seed)
+            "image_t2": (
+                io.BytesIO(image_bytes(fmt="PNG", seed=t2_seed, shift=(9, -14))),
+                "t2.png",
+            ),
         },
         content_type="multipart/form-data",
     )
@@ -166,12 +172,47 @@ def test_pipeline_completes_single(user_client, store, queued):
     assert np.asarray(mask).max() <= 5
 
 
-def test_pipeline_completes_pair(user_client, store, queued):
+def test_pipeline_completes_pair(user_client, store, queued):  # Module 4
     analysis_id = upload_pair(user_client).json["analysis"]["id"]
     run_analysis(analysis_id)
     a = user_client.get(f"/api/analyses/{analysis_id}").json["analysis"]
     assert a["status"] == "completed"
     assert all(i["coverage"] for i in a["images"])
+    t1, t2 = a["images"]
+    assert t2["urls"]["aligned"] and t1["urls"]["aligned"] is None
+
+    ch = a["change"]
+    assert ch["alignment"]["inliers"] >= 25
+    assert sum(ch["area_percent"].values()) == pytest.approx(100, abs=0.1)
+    rate = ch["area_percent"]["degraded"] + ch["area_percent"]["recovered"]
+    assert ch["change_rate"] == pytest.approx(rate + ch["area_percent"]["new_growth"], abs=0.02)
+    assert ch["direction"] in ("decline", "improvement", "none")
+    assert [c["key"] for c in ch["legend"]] == ["stable", "degraded", "recovered", "new_growth"]
+    assert len(ch["transition_matrix"]["percent"]) == 6
+
+    assert a["arhs"]["details"]["formula"] == "paired (4 weights)"  # FR7.6
+    assert "change" in a["arhs"]["details"]["components"]
+    res = user_client.get(ch["heatmap_url"])
+    assert res.status_code == 200 and res.mimetype == "image/png"
+    # T2 is in T1's frame: both masks have the same size
+    masks = [PILImage.open(io.BytesIO(store[k])) for k in sorted(store) if k.endswith("mask.png")]
+    assert masks[0].size == masks[1].size
+
+
+def test_pair_that_cannot_be_aligned_fails_clearly(user_client, store, queued):  # FR5.13
+    analysis_id = upload_pair(user_client, t2_seed=7).json["analysis"]["id"]
+    run_analysis(analysis_id)
+    a = user_client.get(f"/api/analyses/{analysis_id}").json["analysis"]
+    assert a["status"] == "failed"
+    assert "similar viewpoint" in a["error_message"]
+    assert a["arhs"] is None and a["change"] is None  # REL-3
+
+
+def test_change_map_404_for_single_and_other_users(user_client, app, store, queued):
+    analysis_id = upload_single(user_client).json["analysis"]["id"]
+    run_analysis(analysis_id)
+    assert "change" not in user_client.get(f"/api/analyses/{analysis_id}").json["analysis"]
+    assert user_client.get(f"/api/analyses/{analysis_id}/change-map").status_code == 404
 
 
 def test_pipeline_failure_saves_nothing_partial(user_client, store, queued):  # REL-3/4

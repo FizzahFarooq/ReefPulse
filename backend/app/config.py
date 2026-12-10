@@ -66,3 +66,5 @@ class TestConfig(Config):
     SESSION_TYPE = "cachelib"  # in-memory sessions, no Redis needed for tests
     RATELIMIT_STORAGE_URI = "memory://"
     MAIL_SUPPRESS_SEND = True
+    SEGMENTER = "stub"  # never load the trained model in tests, whatever backend/.env says
+    MODEL_PATH = None
