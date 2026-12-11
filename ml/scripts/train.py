@@ -2,6 +2,8 @@
 
     python ml/scripts/train.py --config ml/configs/baseline_mitb2_unetpp.yaml
     python ml/scripts/train.py --config ... --smoke      # 2 tiny epochs on CPU, checks the pipeline
+    python ml/scripts/train.py --config ml/configs/finetune_bleachaug.yaml --init-from <best.pt>
+        # fine-tune: start from another run's weights (fresh optimizer/schedule, epoch 0)
 
 Each epoch writes <out>/<name>/last.pt; the best validation Mean IoU is kept as best.pt.
 Re-running the same command resumes from last.pt (Colab sessions get disconnected - CON-10).
@@ -37,6 +39,7 @@ def parse_args():
     p.add_argument("--data-root", type=Path, help="override data.root")
     p.add_argument("--out-dir", type=Path, help="override output.dir")
     p.add_argument("--epochs", type=int, help="override train.epochs")
+    p.add_argument("--init-from", type=Path, help="override train.init_from (fine-tuning)")
     p.add_argument("--smoke", action="store_true", help="tiny CPU run to test the pipeline")
     return p.parse_args()
 
@@ -94,6 +97,8 @@ def main():
         d["crop"] = 256
         o["wandb_project"] = None
         cfg["name"] += "_smoke"
+    if args.init_from:
+        t["init_from"] = str(args.init_from)
     if args.epochs:  # after --smoke so an explicit --epochs always wins
         t["epochs"] = args.epochs
 
@@ -106,8 +111,11 @@ def main():
     print(f"device={device} amp={amp} data={root} run_dir={run_dir}")
 
     train_ds = SegmentationFolder(
-        root, "train", train_transforms(d["crop"]), color_correction=d["color_correction"]
-    )
+        root, "train", train_transforms(d["crop"]), color_correction=d["color_correction"],
+        bleach_aug=d.get("bleach_aug"),
+    )  # fmt: skip
+    if d.get("bleach_aug") is not None:
+        print("bleaching augmentation:", d["bleach_aug"] or "defaults")
     val_ds = SegmentationFolder(root, "validation", color_correction=d["color_correction"])
     if args.smoke:
         train_ds, val_ds = Subset(train_ds, range(4)), Subset(val_ds, range(2))
@@ -149,6 +157,13 @@ def main():
         scaler.load_state_dict(ck["scaler"])
         start_epoch, best_miou = ck["epoch"] + 1, ck["best_miou"]
         print(f"resumed from epoch {ck['epoch']} (best mIoU {best_miou:.4f})")
+    elif t.get("init_from"):
+        src = resolve(t["init_from"])
+        if not src.exists():
+            raise SystemExit(f"init_from checkpoint not found: {src}")
+        ck = torch.load(src, map_location=device, weights_only=False)
+        model.load_state_dict(ck["model"])
+        print(f"fine-tuning from {src} (epoch {ck.get('epoch', '?')})")
 
     wandb = None
     if o.get("wandb_project") and wandb_available():

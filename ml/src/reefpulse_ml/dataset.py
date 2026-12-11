@@ -10,6 +10,7 @@ from torch.utils.data import Dataset
 
 from .classes import IGNORE_INDEX
 from .preprocessing import IMAGENET_MEAN, IMAGENET_STD, color_correct
+from .synthetic import bleach_augment
 
 
 def train_transforms(crop: int) -> A.Compose:
@@ -28,7 +29,9 @@ def train_transforms(crop: int) -> A.Compose:
 class SegmentationFolder(Dataset):
     """Returns (image [3,H,W] float32 normalised, mask [H,W] int64 with 255 = ignore)."""
 
-    def __init__(self, root, split, transforms=None, color_correction=False, pad_multiple=32):
+    def __init__(
+        self, root, split, transforms=None, color_correction=False, pad_multiple=32, bleach_aug=None
+    ):
         self.img_dir = Path(root) / split / "images"
         self.mask_dir = Path(root) / split / "masks"
         self.stems = sorted(p.stem for p in self.img_dir.glob("*.jpg"))
@@ -37,6 +40,8 @@ class SegmentationFolder(Dataset):
         self.transforms = transforms
         self.color_correction = color_correction
         self.pad_multiple = pad_multiple
+        # dict of synthetic.bleach_augment params (training only), applied after the crop
+        self.bleach_aug = bleach_aug
 
     def __len__(self):
         return len(self.stems)
@@ -50,6 +55,10 @@ class SegmentationFolder(Dataset):
         if self.transforms:
             out = self.transforms(image=img, mask=mask)
             img, mask = out["image"], out["mask"]
+        if self.bleach_aug is not None:
+            # torch's RNG is seeded per DataLoader worker, numpy's global one may not be
+            rng = np.random.default_rng(int(torch.randint(2**31, (1,))))
+            img, mask = bleach_augment(img, mask, rng, **self.bleach_aug)
         img, mask = _pad(img, mask, self.pad_multiple)
         img = (img.astype(np.float32) / 255.0 - IMAGENET_MEAN) / IMAGENET_STD
         return torch.from_numpy(img.transpose(2, 0, 1).copy()), torch.from_numpy(

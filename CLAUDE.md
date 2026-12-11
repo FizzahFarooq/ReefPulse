@@ -58,6 +58,8 @@ Model: SegFormer MiT-B2 encoder + UNet++-style decoder, trained on **Coralscapes
   pairs also `t2/aligned.jpg` and `change/{heatmap.png,change.png}` (T2 mask/overlay are in T1's frame).
 - ML Module 4: `ml/src/reefpulse_ml/{change.py,synthetic.py}`, `ml/scripts/evaluate_change.py` (synthetic
   Change Accuracy/Kappa → `change_metrics_synthetic*.json` next to best.pt, shown via `/api/model`).
+- Fine-tune with bleaching augmentation (PER-11a fix): `ml/configs/finetune_bleachaug.yaml` →
+  `ml/checkpoints/mitb2_unetpp_bleachaug/` (Kaggle step 9); switch the app via `MODEL_PATH`.
 - Trained model lives in `ml/checkpoints/baseline_mitb2_unetpp/` (gitignored); Kaggle notebook
   `ml/notebooks/02_train_kaggle.ipynb` (Colab one = 01). Backend venv has CPU torch for `SEGMENTER=model`.
 - Docker build context is the repo root (images also copy `ml/`); see root `.dockerignore`.

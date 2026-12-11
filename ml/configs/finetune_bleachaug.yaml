@@ -1,0 +1,43 @@
+# Fine-tune of the baseline with bleaching augmentation (Phase 4 fix for PER-11a, Kappa 0.14).
+# Starts from the baseline weights; random live-coral regions of half the training crops are
+# whitened and relabelled "bleached coral" (reefpulse_ml.synthetic.bleach_augment), so the model
+# uses colour, not only coral shape. Ranges are wider than the synthetic evaluation's on purpose.
+#   python ml/scripts/train.py --config ml/configs/finetune_bleachaug.yaml \
+#       --init-from ml/checkpoints/baseline_mitb2_unetpp/best.pt
+name: mitb2_unetpp_bleachaug
+seed: 42
+
+data:
+  root: ml/data/coralscapes_v2_6c
+  crop: 512
+  color_correction: false
+  use_class_weights: true
+  bleach_aug:                       # synthetic.BLEACH_AUG_DEFAULTS, written out for the report
+    p: 0.5
+    fraction: [0.1, 1.0]
+    saturation: [0.0, 0.35]
+    lift: [0.35, 0.95]
+    tint_prob: 0.5
+    min_component_px: 50
+
+model:                              # must match the baseline so its weights load
+  arch: mit_unetplusplus
+  encoder: mit_b2
+  encoder_weights: imagenet
+  decoder_channels: [64, 128, 256, 256]
+
+train:
+  init_from: ml/checkpoints/baseline_mitb2_unetpp/best.pt
+  epochs: 15
+  batch_size: 8
+  num_workers: 2
+  lr: 0.0001                        # lower than the baseline: adapt, don't start over
+  encoder_lr: 0.00002
+  weight_decay: 0.01
+  dice_weight: 0.5
+  amp: true
+  eval_every: 1
+
+output:
+  dir: ml/checkpoints
+  wandb_project: reefpulse

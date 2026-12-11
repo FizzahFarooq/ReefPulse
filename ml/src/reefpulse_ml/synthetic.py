@@ -38,27 +38,52 @@ class SyntheticPair:
     changed_fraction: float  # share of live coral that was bleached
 
 
-def bleach(rgb: np.ndarray, region: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+def bleach(
+    rgb: np.ndarray,
+    region: np.ndarray,
+    rng: np.random.Generator,
+    saturation: tuple[float, float] = (0.0, 0.1),
+    lift: tuple[float, float] = (0.65, 0.9),
+    tint: bool = True,
+) -> np.ndarray:
     """HSV transform of `region` (bool mask) towards pale, bleached coral.
 
     In HSV space saturation is cut to 0-10 % and brightness (V) is lifted towards white
     (V + (255 - V) * t), which keeps the coral's texture and does not clip bright corals to flat
     white. The resulting near-grey is then tinted with the scene's own "white" (its brightest
     pixels), because a white skeleton under water takes the colour cast of the water - like the
-    naturally bleached corals in the same photo.
+    naturally bleached corals in the same photo. The defaults are the evaluation's settings;
+    `bleach_augment` (training) draws from wider ranges.
     """
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
     s, v = hsv[..., 1], hsv[..., 2]
-    s[region] *= rng.uniform(0.0, 0.1)
-    v[region] += (255 - v[region]) * rng.uniform(0.65, 0.9)
+    s[region] *= rng.uniform(*saturation)
+    v[region] += (255 - v[region]) * rng.uniform(*lift)
     out = cv2.cvtColor(np.clip(hsv, 0, 255).astype(np.uint8), cv2.COLOR_HSV2RGB).astype(np.float32)
-    white = np.percentile(rgb.reshape(-1, 3), 99.5, axis=0)
-    white = white / max(float(white.max()), 1.0)  # brightest channel = 1
-    out = out * white
+    if tint:
+        white = np.percentile(rgb.reshape(-1, 3), 99.5, axis=0)
+        out = out * (white / max(float(white.max()), 1.0))  # brightest channel = 1
     # soften the boundary a little in the image only (labels stay exact)
     soft = cv2.GaussianBlur(region.astype(np.float32), (5, 5), 0)[..., None]
     soft = np.where(region[..., None], 1.0, soft * 0.5)
     return (rgb * (1 - soft) + out * soft).astype(np.uint8)
+
+
+def pick_live_regions(
+    mask: np.ndarray, rng: np.random.Generator, fraction: tuple[float, float], min_component_px: int
+) -> np.ndarray:
+    """Random whole live-coral components covering about `fraction` of it (bool mask)."""
+    live = (mask == LIVE).astype(np.uint8)
+    n, comp, stats, _ = cv2.connectedComponentsWithStats(live, connectivity=8)
+    ids = [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= min_component_px]
+    rng.shuffle(ids)
+    target = rng.uniform(*fraction) * live.sum()
+    region = np.zeros(mask.shape, bool)
+    for i in ids:  # whole components until the target share of live coral is reached
+        if region.sum() >= target:
+            break
+        region |= comp == i
+    return region
 
 
 def make_pair(
@@ -70,18 +95,8 @@ def make_pair(
     min_component_px: int = 200,
 ) -> SyntheticPair:
     """Build one synthetic pair from a labelled image (mask uses 0..5, 255 = unknown)."""
-    live = (mask == LIVE).astype(np.uint8)
-    n, comp, stats, _ = cv2.connectedComponentsWithStats(live, connectivity=8)
-    ids = [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= min_component_px]
-    rng.shuffle(ids)
-
-    target = rng.uniform(*fraction) * live.sum()
-    region = np.zeros(mask.shape, bool)
-    for i in ids:  # whole components until the target share of live coral is bleached
-        if region.sum() >= target:
-            break
-        region |= comp == i
-
+    live = mask == LIVE
+    region = pick_live_regions(mask, rng, fraction, min_component_px)
     degraded_rgb = bleach(rgb, region, rng) if region.any() else rgb.copy()
     degraded_mask = mask.copy()
     degraded_mask[region] = BLEACHED
@@ -96,3 +111,35 @@ def make_pair(
     change[mask == IGNORE_INDEX] = STABLE  # unlabelled pixels were not modified -> truly stable
     frac = float(region.sum() / live.sum()) if live.any() else 0.0
     return SyntheticPair(t1, t2, m1, m2, change, direction, frac)
+
+
+# Training augmentation (Phase 4 fix for PER-11a). The first trained model judged corals mostly by
+# shape, so simulated bleaching (colour change only) was still predicted as live coral. Showing it
+# whitened live coral labelled "bleached" during training teaches it that colour matters.
+# The ranges are deliberately wider than the evaluation's (bleach() defaults) and the tint is
+# random, so the synthetic evaluation does not test exactly the transform the model trained on.
+BLEACH_AUG_DEFAULTS = {
+    "p": 0.5,  # share of training crops that get bleached regions
+    "fraction": (0.1, 1.0),
+    "saturation": (0.0, 0.35),
+    "lift": (0.35, 0.95),
+    "tint_prob": 0.5,
+    "min_component_px": 50,
+}
+
+
+def bleach_augment(
+    rgb: np.ndarray, mask: np.ndarray, rng: np.random.Generator, **params
+) -> tuple[np.ndarray, np.ndarray]:
+    """With probability p, bleach random live-coral components and relabel them bleached coral."""
+    cfg = {**BLEACH_AUG_DEFAULTS, **params}
+    if rng.random() >= cfg["p"] or not (mask == LIVE).any():
+        return rgb, mask
+    region = pick_live_regions(mask, rng, tuple(cfg["fraction"]), cfg["min_component_px"])
+    if not region.any():
+        return rgb, mask
+    out = bleach(rgb, region, rng, tuple(cfg["saturation"]), tuple(cfg["lift"]),
+                 tint=rng.random() < cfg["tint_prob"])  # fmt: skip
+    new_mask = mask.copy()
+    new_mask[region] = BLEACHED
+    return out, new_mask

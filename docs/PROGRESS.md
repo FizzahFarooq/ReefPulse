@@ -11,9 +11,12 @@ _Last updated: 2026-12-04_
 - **Phase 3** (ARHS 3-weight + M6 results + M8 viewer + real-model loader) → done, committed + pushed (`6463067`).
 - **Phase 1a** → **trained on Kaggle (test mIoU 0.634, Dice 0.761, PixAcc 0.828)**; real model now runs in the app.
 - **Phase 4** (change detection) → **in progress**: alignment + change detection + 4-weight ARHS in the
-  worker, M7 screen, synthetic pairs + evaluation script done & tested (not committed). Still open:
-  full synthetic evaluation on Kaggle (GPU), real NEOM/Thuwal pairs (FE-7, PER-11b), PDF/suggestions (Phase 5).
-- **Next:** run step 8 of the Kaggle notebook → `change_metrics_synthetic*.json`; source the real pairs.
+  worker, M7 screen, synthetic pairs + evaluation script done, tested, pushed (`f7b5118`).
+  Synthetic eval (Kaggle, 360 test pairs): Change Acc 0.90 ✓ but **Kappa 0.14 ✗** (motion: 0.89 / 0.12).
+  Cause: model still labels ~79% of simulated-bleached coral as live coral. Still open: fix that,
+  real NEOM/Thuwal pairs (FE-7, PER-11b), PDF/suggestions (Phase 5).
+- **Next:** team chose option (a): fine-tune with bleaching augmentation – code + notebook step 9 ready
+  (not pushed yet). Run step 9 on Kaggle → compare baseline vs fine-tuned; source the real pairs.
 
 ## Phase plan
 | # | Phase | Modules (SRS numbering) | Owner | Status |
@@ -29,6 +32,11 @@ _Last updated: 2026-12-04_
 | 7 | Hardening: timeouts/recovery (REL-7/9), backups, security tests, nginx HTTPS, perf checks, final docs | – | both | ⏳ |
 
 ## Decisions made
+- **Bleaching-augmentation fine-tune (2026-12-11, PER-11a fix):** train crops get, with p=0.5, random whole
+  live-coral components whitened (HSV: saturation ×0–0.35, V lifted 35–95 % towards white, water tint 50 %)
+  and relabelled bleached coral; applied after the crop. Evaluation keeps its own narrower settings
+  (sat ×0–0.1, lift 65–90 %, always tinted, unchanged RNG order → old numbers stay comparable). Separate run
+  folder; the app switches models only via `MODEL_PATH`. best.pt is still chosen by val mIoU.
 - **Phase 4 change detection (Module 4):** code in `reefpulse_ml/change.py` (shared by worker + evaluation).
   - Alignment (FR5.13, SI-5.3): SIFT on CLAHE grey + ratio test 0.75 + RANSAC homography (5 px). Reliable
     only if ≥25 inliers, inlier ratio ≥20%, area scale 0.5–2×, small perspective terms, overlap ≥50%;
@@ -118,9 +126,16 @@ _Last updated: 2026-12-04_
 - [x] ARHS uses the reef floor only (excludes "others") – implemented; coverage shown to users still sums to 100% of the image (FR6.4).
 - [ ] **Fizzah: confirm/adjust ARHS v0.1 weights** in `backend/app/arhs.py` (single 0.5/0.3/0.2, paired
       0.4/0.25/0.15/0.2, CORAL_REFERENCE 0.5, MIN_BENTHIC 5%) → calibrate vs experts (PER-13), ±10% sensitivity (PER-14).
-- [ ] Run Kaggle step 8 (attach previous output → training is skipped) → copy `change_metrics_synthetic*.json`
-      to `ml/checkpoints/baseline_mitb2_unetpp/`. If Kappa < 0.65 (PER-11a): try ignoring low-confidence
-      pixels / removing tiny change specks (morphological opening) – compare as an ablation (Phase 6).
+- [x] Kaggle step 8 run; `change_metrics_synthetic*.json` copied to `ml/checkpoints/baseline_mitb2_unetpp/`.
+- [ ] **PER-11a Kappa 0.14 < 0.65.** The model under-uses colour: synthetic-bleached coral keeps
+      its live-coral shape/texture and is still predicted live coral (local check: 79% live, 11% bleached at T2).
+      Confidence filtering / speck removal will not fix a confident wrong class. Options: (a) fine-tune from
+      best.pt with random bleaching augmentation (train split only, randomised params ≠ eval params; recheck
+      PER-10 + real bleached IoU), (b) make the simulation more realistic, (c) rely on real pairs. Note: the
+      Change Accuracy target is weak here – predicting "stable" everywhere already gives ~0.92.
+      → **Chosen: (a).** `synthetic.bleach_augment` + `configs/finetune_bleachaug.yaml` (run
+      `mitb2_unetpp_bleachaug`, 15 ep from baseline best.pt, lr 1e-4 / enc 2e-5). Accept only if PER-10 still
+      holds and real bleached-coral IoU does not drop; report that the synthetic test is partly circular.
 - [ ] FE-7 / PER-11b: source NEOM_bleaching + Thuwal_Bleaching, select ≥30 + ≥20 verified aligned pairs,
       write a real-pair evaluation (needs a GT definition for real pairs – manual labels?).
 - [ ] SRS: FR7.4 vs FR7.5 Change Rate definitions conflict; unlisted coral transitions → stable (confirm).
@@ -262,3 +277,17 @@ Passwords live only in the gitignored `.env` files – never copy them here.
 - Committed + pushed Phase 4 core (change detection, 4-weight ARHS, M7 screen, Kaggle step 8). Lint clean.
   Next: run Kaggle notebook step 8 (attach previous output, Save & Run All) → copy
   `change_metrics_synthetic*.json` into `ml/checkpoints/baseline_mitb2_unetpp/`.
+
+### 2026-12-11
+- Kaggle step 8 done (commit run, attached previous output, repo at `f7b5118`). Synthetic, 360 test pairs
+  (247 degradation / 113 recovery): Change Acc **0.901**, Kappa **0.142**; recall stable 0.98, degraded 0.08,
+  recovered 0.07. With camera motion: 0.894 / 0.117, 0 alignment failures. Files moved into the checkpoint
+  folder (shown on M7 via `/api/model`).
+- Diagnosis (local, 5 sample images): on the simulated-bleached region the model predicts live coral 87% at T1
+  and still 79% at T2 (bleached only 11%) → missed degradation. Real bleached coral IoU is 0.70, so the model
+  relies on coral shape more than colour; the simulated bleaching alone does not flip its decision.
+- Option 1 implemented: `bleach_augment` (+ test), dataset `bleach_aug`, `train.py --init-from` (weights only,
+  fresh optimizer; resume from last.pt still wins), `configs/finetune_bleachaug.yaml`. Notebook: step 3 now
+  restores every run folder from the attached input, steps 7–8 skip when the baseline results exist
+  (`RERUN_BASELINE_EVAL`), new step 9 = fine-tune + test eval + both change evals + comparison table.
+  Checks: ruff clean, 23 change tests pass, CPU smoke fine-tune from the real best.pt OK, notebook syntax OK.

@@ -17,7 +17,7 @@ from reefpulse_ml.change import (
     render_heatmap,
 )
 from reefpulse_ml.classes import KEY_TO_ID
-from reefpulse_ml.synthetic import make_pair
+from reefpulse_ml.synthetic import bleach_augment, make_pair
 
 L, B, D, A, S, OT = (KEY_TO_ID[k] for k in (
     "live_coral", "bleached_coral", "dead_coral", "algae", "substrate", "others"))  # fmt: skip
@@ -122,3 +122,25 @@ def test_synthetic_pair_has_exact_ground_truth():
         expected = DEGRADED if pair.direction == "degradation" else RECOVERED
         assert set(np.unique(pair.change[changed])) <= {expected}
         assert (pair.change[:10] == STABLE).all()
+
+
+def test_bleach_augment_relabels_only_live_coral():
+    rgb = textured(4, 200, 300)
+    mask = np.full((200, 300), S, np.uint8)
+    mask[20:80, 20:120] = L
+    mask[120:180, 150:280] = L
+    mask[100:110, :] = B
+    hits = 0
+    for seed in range(8):
+        img, m = bleach_augment(rgb, mask, np.random.default_rng(seed), p=1.0)
+        relabelled = m != mask
+        assert (mask[relabelled] == L).all() and (m[relabelled] == B).all()
+        hits += relabelled.any()
+        near = cv2.dilate(relabelled.astype(np.uint8), np.ones((5, 5))).astype(bool)
+        assert (np.any(img != rgb, axis=2) <= near).all()  # image changes only at the region
+        assert img.shape == rgb.shape and img.dtype == np.uint8
+    assert hits == 8
+    img, m = bleach_augment(rgb, mask, np.random.default_rng(0), p=0.0)
+    assert img is rgb and m is mask
+    no_coral = np.full((200, 300), S, np.uint8)
+    assert bleach_augment(rgb, no_coral, np.random.default_rng(0), p=1.0)[1] is no_coral
